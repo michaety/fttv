@@ -2516,8 +2516,8 @@
       // opens its Live page instead of the player)
       var li = JSON.parse(window.__ftvLiveInfo());
       s.live = true;
-      s.title = (li.channel ? li.channel + ' ' : '') + (li.name || 'Live') + (li.series ? ' · ' + li.series : '');
-      s.series = 'Live';
+      s.title = (li.channel ? li.channel + ' ' : '') + (li.name || 'Cable Box') + (li.series ? ' · ' + li.series : '');
+      s.series = 'Cable Box';
       s.thumb = li.thumb || '';
       s.t = 0; s.dur = 0;
     } else if (video && location.host.indexOf('mde.tv') >= 0) {
@@ -3903,7 +3903,7 @@
     var nav = document.createElement('div');
     nav.id = '__ftv_nav';
     nav.style.cssText = 'display:flex;gap:8px;margin-left:16px;flex:0 0 auto;';
-    [[LIVE_PATH, 'Live'], ['/series', 'Series']].forEach(function(l){
+    [[LIVE_PATH, 'Cable Box'], ['/series', 'Series']].forEach(function(l){
       var a = document.createElement('a');
       a.href = l[0];
       a.style.cssText = 'display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px solid var(--color-gray,#444);' +
@@ -3911,7 +3911,7 @@
         'font:400 16px/1 "FFGothic TwoTwo",sans-serif;box-shadow:2px 2px 0 #000;';
       if (l[0] === LIVE_PATH) {
         // Just a little TV set (antenna, screen, feet), no word.
-        a.setAttribute('aria-label', 'Live');
+        a.setAttribute('aria-label', 'Cable Box');
         a.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" ' +
           'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
           '<path d="M8 2l4 4 4-4"/><rect x="2.5" y="6" width="19" height="13" rx="2"/><path d="M7 22h10"/></svg>';

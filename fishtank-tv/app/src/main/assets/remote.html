@@ -23,7 +23,7 @@
     <input type="search" id="q" placeholder="Search" enterkeyhint="search" autocomplete="off">
     <button>SEARCH</button>
   </form>
-  <button id="liveBtn" aria-label="Live TV" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2l4 4 4-4"/><rect x="2.5" y="6" width="19" height="13" rx="2"/><path d="M7 22h10"/></svg></button>
+  <button id="liveBtn" aria-label="Cable Box" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2l4 4 4-4"/><rect x="2.5" y="6" width="19" height="13" rx="2"/><path d="M7 22h10"/></svg></button>
   <button id="acctBtn" aria-label="Your account" hidden></button>
 </header>
 <div id="banner"></div>
@@ -48,7 +48,7 @@
 <div id="live">
   <div class="sh-head">
     <button id="lvBack" aria-label="Back">‹</button>
-    <h2>Live</h2>
+    <h2>Cable Box</h2>
   </div>
   <div class="lv-body" id="lvBody"></div>
 </div>
@@ -1565,7 +1565,7 @@
     document.body.classList.add('live-open');   // (the bar would only open this page again)
     document.body.classList.add('sheet-open');
     history.pushState({ live: 1 }, '');
-    $('#lvBody').innerHTML = '<p class="empty" style="margin-top:18px">Opening Live on the TV…</p>';
+    $('#lvBody').innerHTML = '<p class="empty" style="margin-top:18px">Opening Cable Box on the TV…</p>';
     loadSched();
     // Live on the TV, if it isn't already there; then keep up with it.
     api('/api/live').then(function(l){
@@ -1621,7 +1621,7 @@
       });
     }
     if (!l.on || (!l.channels.length && !l.channel)) {
-      box.innerHTML = '<p class="empty" style="margin-top:18px">Opening Live on the TV…</p>';
+      box.innerHTML = '<p class="empty" style="margin-top:18px">Opening Cable Box on the TV…</p>';
       return;
     }
     box.innerHTML = '';

@@ -24,7 +24,7 @@ Unofficial. Not affiliated with, endorsed by, or supported by either site.
 - **Sign in with your phone:** scan the code and type your email and password on your phone instead of with the remote.
 - **[Link your phone](#link-your-phone):** browse, search and play on the TV from your phone, plus
   themes, comments, and more.
-- **Live TV (MDE):** Tune in to the TV guide.
+- **Cable Box (MDE):** Tune in to MDE's TV channels and guide.
 - **Search:** MDE's search box is in the header.
 - **63% less CPU:** compared with v1.0, measured on MDE's homepage.
 - **Subtitles:** on MDE, from the Menu (☰) button.

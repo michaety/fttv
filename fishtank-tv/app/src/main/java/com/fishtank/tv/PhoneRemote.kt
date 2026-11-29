@@ -351,7 +351,7 @@ class PhoneRemote(private val context: Context, private val host: Host) {
                 if (fishtank) Triple("400 Bad Request", "text/plain", "mde only")
                 else {
                     val r = evalOnMain("window.__ftvLiveTune ? window.__ftvLiveTune($n) : ''")?.let { unquote(it) }
-                    if (r.isNullOrEmpty()) main.post { host.openPath(if (n > 0) "/live?channel=mde-$n" else "/live") }
+                    if (r.isNullOrEmpty()) main.post { host.openPath(if (n > 0) "/cable-box?channel=mde-$n" else "/cable-box") }
                     json(JSONObject().put("ok", true))
                 }
             }

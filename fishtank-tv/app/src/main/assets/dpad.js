@@ -3185,7 +3185,11 @@
   // what's on; Back goes to the guide with the picture still playing in its
   // box, and Select on the picture goes full screen again.
   var liveWindowed = false, liveBarEl = null, liveBarTimer = null, liveBarStyled = false, liveFrom = null;
-  function isLive(){ return location.host.indexOf('mde.tv') >= 0 && location.pathname === '/live'; }
+  // (The site moved the page from /live to /cable-box in 2026-11; /live
+  // redirects there. Both are known, in case it moves back.)
+  var LIVE_PATH = '/cable-box';
+  function isLivePath(){ return location.pathname === LIVE_PATH || location.pathname === '/live'; }
+  function isLive(){ return location.host.indexOf('mde.tv') >= 0 && isLivePath(); }
   function liveVideo(){ return document.querySelector('[class*="_screen"] video'); }
   function liveFull(){
     liveWindowed = false;
@@ -3234,7 +3238,7 @@
       if (!MS || !MS.isTypeSupported || MS.isTypeSupported.__ftv) return;
       var orig = MS.isTypeSupported.bind(MS);
       var f = function(t){
-        if (location.pathname === '/live' && /\b(hvc1|hev1|av01)\b/i.test(String(t)) &&
+        if (isLivePath() && /\b(hvc1|hev1|av01)\b/i.test(String(t)) &&
             orig('video/mp4; codecs="vp09.00.40.08.00.01.01.01.00"')) return false;
         return orig(t);
       };
@@ -3248,7 +3252,7 @@
     // clean, so the Live page's quality list (the HLS master playlist) is cut
     // to one VP9 version: the best at 720p or below (~2% dropped frames).
     var pickOne = function(text){
-      if (location.pathname !== '/live' || typeof text !== 'string' || text.indexOf('#EXT-X-STREAM-INF') < 0) return text;
+      if (!isLivePath() || typeof text !== 'string' || text.indexOf('#EXT-X-STREAM-INF') < 0) return text;
       var lines = text.split('\n'), rest = [], vars = [];
       for (var i = 0; i < lines.length; i++) {
         if (/^#EXT-X-STREAM-INF/.test(lines[i])) { vars.push([lines[i], lines[i + 1]]); i++; }
@@ -3368,7 +3372,7 @@
     f.setAttribute('aria-hidden', 'true');
     f.tabIndex = -1;
     f.style.cssText = 'position:fixed;left:-3000px;top:0;width:960px;height:540px;visibility:hidden;pointer-events:none;border:0;';
-    f.src = '/live';
+    f.src = LIVE_PATH;
     var chans = {}, order = [], steps = 0, t0 = Date.now();
     var done = function(){
       try { keys.forEach(function(k){ if (keep[k] === null) localStorage.removeItem(k); else localStorage.setItem(k, keep[k]); }); } catch (e) {}
@@ -3618,7 +3622,7 @@
     n = +n || 0;
     if (!isLive()) {
       try { sessionStorage.setItem(LIVE_TUNE_KEY, String(n)); } catch (e) {}
-      window.__ftvGo('/live' + (n ? '?channel=mde-' + n : ''));
+      window.__ftvGo(LIVE_PATH + (n ? '?channel=mde-' + n : ''));
       return 'going';
     }
     var row = null;
@@ -3899,13 +3903,13 @@
     var nav = document.createElement('div');
     nav.id = '__ftv_nav';
     nav.style.cssText = 'display:flex;gap:8px;margin-left:16px;flex:0 0 auto;';
-    [['/live', 'Live'], ['/series', 'Series']].forEach(function(l){
+    [[LIVE_PATH, 'Live'], ['/series', 'Series']].forEach(function(l){
       var a = document.createElement('a');
       a.href = l[0];
       a.style.cssText = 'display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px solid var(--color-gray,#444);' +
         'border-radius:2px;background:#000;color:#fff;text-decoration:none;text-transform:uppercase;' +
         'font:400 16px/1 "FFGothic TwoTwo",sans-serif;box-shadow:2px 2px 0 #000;';
-      if (l[0] === '/live') {
+      if (l[0] === LIVE_PATH) {
         // Just a little TV set (antenna, screen, feet), no word.
         a.setAttribute('aria-label', 'Live');
         a.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" ' +

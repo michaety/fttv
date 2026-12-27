@@ -81,20 +81,20 @@ class PhoneRemote(private val context: Context, private val host: Host) {
         Thread({
             // Both apps use the same port, and switching from one to the other
             // runs this app's onStart before the other's onStop lets go of it,
-            // so keep trying for a while rather than giving up on the first go.
-            var socket: ServerSocket? = null
-            for (attempt in 0 until 40) {
+            // so keep trying for as long as this app is on screen (the other
+            // one has been seen holding on for over 10s).
+            var found: ServerSocket? = null
+            var attempt = 0
+            while (found == null) {
                 if (!wanted) return@Thread
-                socket = try {
-                    ServerSocket().apply { reuseAddress = true; bind(InetSocketAddress(PORT)) }
+                try {
+                    found = ServerSocket().apply { reuseAddress = true; bind(InetSocketAddress(PORT)) }
                 } catch (e: Exception) {
                     if (attempt == 0) Log.w(TAG, "port $PORT busy, retrying: $e")
-                    null
+                    Thread.sleep(if (attempt++ < 40) 250 else 1_000)
                 }
-                if (socket != null) break
-                Thread.sleep(250)
             }
-            if (socket == null) { Log.w(TAG, "can't listen on $PORT"); return@Thread }
+            val socket: ServerSocket = found
             synchronized(this) {
                 if (!wanted) { socket.close(); return@Thread }
                 server = socket

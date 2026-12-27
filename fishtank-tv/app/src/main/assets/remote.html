@@ -2,7 +2,7 @@
 <html lang="en" data-site="__FTV_SITE__">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>TV Remote</title>
 <link rel="manifest" href="/manifest.webmanifest?k=__FTV_KEY__">
 <link rel="icon" href="/icon.png">
@@ -96,7 +96,7 @@
     <section class="pl-chat" id="plChat">
       <div class="pc-head"><span id="pcOnline"></span><button id="pcTv">Show chat on TV</button></div>
       <div class="pc-list" id="pcList"></div>
-      <form class="pc-form" id="pcForm"><input type="text" id="pcText" maxlength="200" placeholder="Say something in chat" autocomplete="off" enterkeyhint="send" aria-label="Chat message"><button id="pcSend">Send</button></form>
+      <form class="pc-form" id="pcForm"><div id="pcText" contenteditable="plaintext-only" role="textbox" data-hint="Say something in chat" enterkeyhint="send" aria-label="Chat message"></div><button id="pcSend">Send</button></form>
     </section>
     <section class="pl-comments" id="plComments"></section>
   </div>
@@ -1743,13 +1743,26 @@
   }
   $('#pcTv').onclick = function(){ chatTv = !chatTv; chatDraw(); chatPoll({ show: chatTv ? '1' : '0' }); };
   // Typing: posted to the site's chat as the account the TV is signed in with.
+  // (Not an <input>: for those Chrome puts its passwords-and-cards bar on
+  // top of the keyboard, over the box.)
+  function said(){ return $('#pcText').textContent.replace(/\s+/g, ' ').trim(); }
+  $('#pcText').addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); $('#pcForm').requestSubmit(); } });
+  $('#pcText').addEventListener('input', function(){
+    var t = this.textContent;
+    if (!t.trim()) { if (this.firstChild) this.textContent = ''; return; }   // (a stray <br> hides the hint)
+    if (t.length <= 200) return;
+    this.textContent = t.slice(0, 200);
+    var s = getSelection();
+    s.selectAllChildren(this);
+    s.collapseToEnd();
+  });
   $('#pcForm').onsubmit = function(e){
     e.preventDefault();
-    var box = $('#pcText'), text = box.value.trim(), b = $('#pcSend');
+    var box = $('#pcText'), text = said(), b = $('#pcSend');
     if (!text || b.disabled) return;
     b.disabled = true;
     api('/api/chat/send', { message: text }).then(function(r){
-      if (r.ok) { if (box.value.trim() === text) box.value = ''; $('#pcList').scrollTop = 1e6; chatPoll(); }
+      if (r.ok) { if (said() === text) box.textContent = ''; $('#pcList').scrollTop = 1e6; chatPoll(); }
       else toast(/wait/i.test(r.why) ? r.why : r.why === 'unavailable' ? 'Chat isn’t ready on the TV yet' : 'Fishtank didn’t accept that message');
     }).catch(function(){ toast('Couldn’t reach the TV'); }).then(function(){ b.disabled = false; });
   };
@@ -1759,13 +1772,14 @@
     function fit(){
       var on = document.activeElement === $('#pcText');
       p.classList.toggle('typing', on);
+      p.style.top = on && vv ? vv.offsetTop + 'px' : '';
       p.style.height = on && vv ? vv.height + 'px' : '';
       p.style.bottom = on && vv ? 'auto' : '';
       if (on) $('#pcList').scrollTop = 1e6;
     }
     $('#pcText').addEventListener('focus', fit);
     $('#pcText').addEventListener('blur', function(){ setTimeout(fit, 150); });
-    if (vv) vv.addEventListener('resize', fit);
+    if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
   })();
   $('#plRoomStop').onclick = function(){ cmd('stop'); if (playerOpen) history.back(); };
   // ---- Live (mde) --------------------------------------------------------

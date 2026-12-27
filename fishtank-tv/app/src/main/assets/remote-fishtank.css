@@ -106,8 +106,11 @@ h2 { display: inline-flex; align-items: center; height: 27px; margin: 0; padding
 .pc-head button { padding: 6px 0; background: none; border: 0; color: #fff; font: 700 14px var(--font); }
 .pc-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px calc(12px + env(safe-area-inset-bottom)); }
 .pc-form { flex: none; display: flex; gap: 8px; margin: 0; padding: 8px 16px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid rgba(255,255,255,.1); }
-.pc-form input { flex: 1; min-width: 0; height: 42px; box-sizing: border-box; padding: 0 12px; border: 1px solid rgba(255,255,255,.18); border-radius: 6px;
-  background: #0d0f12; color: #fff; font: 16px var(--font); }
+.pc-form { align-items: flex-end; }
+#pcText:empty::before { content: attr(data-hint); color: rgba(255,255,255,.45); pointer-events: none; }
+#pcText { flex: 1; min-width: 0; min-height: 42px; max-height: 84px; overflow-y: auto; box-sizing: border-box; padding: 10px 12px; line-height: 20px; outline: none; overflow-wrap: anywhere; border: 1px solid rgba(255,255,255,.18); border-radius: 6px;
+  background: #0d0f12; color: #fff; font: 16px/20px var(--font); }
+#pcText:focus { border-color: rgba(255,255,255,.7); }
 .pc-form button { flex: none; height: 42px; }
 .pc-form button::before { content: 'Send'; }
 .pc-form button:disabled { opacity: .5; }

@@ -182,6 +182,9 @@ class MainActivity : Activity() {
                 html.__ftv_roominfo div.fixed.top-0:has(> div.absolute.bottom-0.right-0):not(:has(> button.group)) > div.absolute.bottom-0.right-0 { bottom: 122px !important; }
                 #__ftv_rooms { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 2147483003; padding: 26px 18px 14px; background: linear-gradient(transparent, rgba(0,0,0,.88) 45%); }
                 html.__ftv_roominfo:has(div.fixed.top-0 > button.group) #__ftv_rooms { display: block; }
+                /* The camera's name while Up/Down change it: the site's orange tab. */
+                #__ftv_roomtag { position: fixed; left: 28px; top: 0; z-index: 2147483003; padding: 12px 18px 9px; border: 2px solid #f0a07a; border-top: 0; border-radius: 0 0 8px 8px; background: linear-gradient(#df4e1e, #e8734f); color: #fff; font-size: 20px; font-weight: 700; line-height: 1.2; text-shadow: 1px 1px 1px rgba(0,0,0,.58); box-shadow: 2px 2px 0 rgba(0,0,0,.31); translate: 0 -110%; transition: translate .25s cubic-bezier(.5, 0, .9, .4); }
+                #__ftv_roomtag.__ftv_on { translate: 0 0; transition: translate .5s var(--ease-spring, ease-out); }
                 #__ftv_rooms .__ftv_hint { color: #fff; opacity: .75; font-size: 11px; margin: 0 0 6px 4px; text-shadow: 0 1px 2px #000; white-space: pre; }
                 #__ftv_rooms .__ftv_list { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; padding: 5px 6px; }
                 #__ftv_rooms .__ftv_list::-webkit-scrollbar { display: none; }
@@ -195,12 +198,13 @@ class MainActivity : Activity() {
                 /* The site's chat, as a column beside an open room (Up shows
                    and hides it: html.__ftv_chat). Reading only: its input
                    needs a keyboard. */
-                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) { display: flex !important; top: 0 !important; right: 0 !important; bottom: 0 !important; left: auto !important; width: 26vw !important; height: 100vh !important; max-height: none !important; margin: 0 !important; z-index: 2147483002 !important; border-radius: 0 !important; transform: none !important; translate: none !important; }
+                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) { display: flex !important; top: 0 !important; right: 0 !important; bottom: 0 !important; left: auto !important; width: 26vw !important; height: 100vh !important; max-height: none !important; margin: 0 !important; z-index: 2147483002 !important; border-radius: 0 !important; transform: none !important; translate: 101% 0 !important; transition: translate .28s cubic-bezier(.5, 0, .9, .4) !important; will-change: translate !important; }
+                html.__ftv_chat_in:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) { translate: 0 0 !important; transition: translate .55s var(--ease-spring, cubic-bezier(.3, 1.3, .6, 1)) !important; }
                 html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) > div { border-radius: 0 !important; padding: 8px !important; height: 100% !important; }
                 html.__ftv_chat:has(div.fixed.top-0 > button.group) #chat-input { display: none !important; }
                 /* ...plain on black: no panel around it, and of its header only how
                    many are online. */
-                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) > div { background: #000 !important; box-shadow: none !important; border: 0 !important; }
+                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) > div { background: #000 !important; box-shadow: 5vw 0 0 #000 !important; border: 0 !important; }
                 html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) > div > div.absolute { display: none !important; }
                 html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) > div > div.flex > div:first-child { padding: 6px 4px 4px !important; }
                 html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) > div > div.flex > div:first-child > div:last-child { display: none !important; }
@@ -210,12 +214,12 @@ class MainActivity : Activity() {
                 html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) div.bg-dark.text-light-text { background: transparent !important; border: 0 !important; box-shadow: none !important; }
                 html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) div.bg-dark.text-light-text > div.absolute { display: none !important; }
                 html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) div.flex-shrink-0:has(#chat-input) { display: none !important; }
-                html.__ftv_chat div.fixed.top-0:has(> button.group) { width: 74vw !important; }
-                html.__ftv_chat.__ftv_roominfo div.fixed.top-0:has(> div.absolute.bottom-0.right-0):not(:has(> button.group)) { width: 74vw !important; }
+                html.__ftv_chat_pic div.fixed.top-0:has(> button.group) { width: 74vw !important; }
+                html.__ftv_chat_pic.__ftv_roominfo div.fixed.top-0:has(> div.absolute.bottom-0.right-0):not(:has(> button.group)) { width: 74vw !important; }
                 html.__ftv_chat #__ftv_rooms { right: 26vw; }
                 /* (see nudgeVideo: a second, tiny resize) */
                 html.__ftv_nudge div.fixed.top-0:has(> button.group) { width: calc(100vw - 2px) !important; }
-                html.__ftv_chat.__ftv_nudge div.fixed.top-0:has(> button.group) { width: calc(74vw - 2px) !important; }
+                html.__ftv_chat_pic.__ftv_nudge div.fixed.top-0:has(> button.group) { width: calc(74vw - 2px) !important; }
                 /* "Get Fishbucks" purchase CTA (top-right) */
                 div.fixed.top-0.right-0 { display: none !important; }
                 /* season-pass upsell toast */

@@ -176,9 +176,10 @@ same reason.
 - Fishtank opens on the site's homepage: the house's rooms (live cameras, or
   off-season the replay of a past season). A button beside the logo goes to
   Episodes, and there back to Streams (`renderPageSwitch`). In a room
-  (`roomKey`), a press shows its name, day and time and a strip of the other
-  rooms for 6s: Left/Right pick, Select switches, Up shows or hides chat,
-  Down or Back puts it away. The site takes a first tap on a room as hover, so
+  (`roomKey`), Left/Right slide the chat in or out (`chatSlide`), Up/Down
+  change camera, and Select shows its name, day and time and a strip of the
+  other rooms for 6s: Left/Right pick, Select switches, Up, Down or Back puts
+  it away. The site takes a first tap on a room as hover, so
   `clickRoomTile` taps again. The chat is the site's own, hidden at TV width
   and shown by siteCss under `html.__ftv_chat` (kept in localStorage). While
   the homepage only shows pictures the overlay holder is let go (`roomGrid`).

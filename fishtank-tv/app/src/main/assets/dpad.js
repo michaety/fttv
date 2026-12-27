@@ -4165,8 +4165,7 @@
   // then shown for a few seconds. Back closes the room.
   //
   // A press also brings up the other rooms as a strip along the bottom:
-  // Left/Right pick one, Select goes to it. Up shows or hides the site's
-  // chat beside the picture (remembered). Down or Back puts it all away.
+  // see roomKey.
   var ROOM_LABEL = 'div.absolute.left-0[class*="z-[3]"]';
   function roomBox(){
     if (location.host.indexOf('mde.tv') >= 0 || location.pathname !== '/') return null;
@@ -4212,11 +4211,11 @@
       roomStripEl.id = '__ftv_rooms';
       document.body.appendChild(roomStripEl);
     } else if (!document.contains(roomStripEl)) document.body.appendChild(roomStripEl);
-    var now = roomName(), chat = document.documentElement.classList.contains('__ftv_chat');
+    var now = roomName();
     while (roomStripEl.firstChild) roomStripEl.removeChild(roomStripEl.firstChild);
     var hint = document.createElement('div');
     hint.className = '__ftv_hint';
-    hint.textContent = '\u25C0 \u25B6 rooms   \u25B2 ' + (chat ? 'hide chat' : 'show chat');
+    hint.textContent = 'With this closed:  \u25B2 \u25BC change camera   \u25C0 \u25B6 chat';
     roomStripEl.appendChild(hint);
     var list = document.createElement('div');
     list.className = '__ftv_list';
@@ -4240,8 +4239,8 @@
       for (var i = 0; i < roomList.length; i++) if (roomList[i].name === now) roomSel = i;
     }
     roomInfoOn = true;
+    document.documentElement.classList.add('__ftv_roominfo');   // (first: it scrolls to the room, so it has to be showing)
     renderRoomStrip();
-    document.documentElement.classList.add('__ftv_roominfo');
     if (roomInfoTimer) clearTimeout(roomInfoTimer);
     roomInfoTimer = setTimeout(hideRoomInfo, 6000);
   }
@@ -4251,14 +4250,36 @@
     document.documentElement.classList.remove('__ftv_roominfo');
   }
   // The site's chat, beside the picture (siteCss html.__ftv_chat).
-  function chatOn(){ return document.documentElement.classList.contains('__ftv_chat'); }
   window.__ftvChat = function(what){
-    var on = what === 'toggle' ? !chatOn() : what === 'on';
-    document.documentElement.classList.toggle('__ftv_chat', on);
+    var on = what === 'toggle' ? !chatWant() : what === 'on';
     try { localStorage.setItem('__ftv_chat', on ? '1' : '0'); } catch (e) {}
-    nudgeVideo();
+    chatSlide(on);
     return on;
   };
+  function chatWant(){ try { return localStorage.getItem('__ftv_chat') === '1'; } catch (e) { return false; } }
+  // It slides in over the picture, which then makes room for it; on the way
+  // out the picture grows back underneath as it leaves. The picture changes
+  // size once, not through the slide: it's on a hardware layer that can't
+  // follow an animation. __ftv_chat: it's there, _in: slid in, _pic: the
+  // picture is narrow.
+  var chatMoving = 0, chatTimers = [];
+  function chatSlide(on){
+    var h = document.documentElement.classList;
+    chatTimers.forEach(clearTimeout);
+    if (!roomBox()) { chatTimers = []; chatMoving = 0; syncChat(); return; }
+    chatMoving = Date.now() + 900;
+    if (on) {
+      h.add('__ftv_chat');
+      chatTimers = [
+        setTimeout(function(){ h.add('__ftv_chat_in'); }, 60),   // (drawn off to the side first)
+        setTimeout(function(){ h.add('__ftv_chat_pic'); nudgeVideo(); }, 620)
+      ];
+    } else {
+      h.remove('__ftv_chat_pic', '__ftv_chat_in');
+      nudgeVideo();
+      chatTimers = [setTimeout(function(){ h.remove('__ftv_chat'); }, 320)];
+    }
+  }
   // The chat's messages, for the phone remote's own chat view (JSON).
   // From the site's own list (its React props), which holds the whole
   // history; the page only draws the few that fit.
@@ -4289,7 +4310,7 @@
       });
     }
     var wrap = box && box.closest('div.fixed'), on = wrap && wrap.querySelector('.ml-auto [aria-label]');
-    return JSON.stringify({ available: !!box || out.length > 0, tv: chatOn(), room: roomName(), online: on ? on.getAttribute('aria-label') : '', messages: out });
+    return JSON.stringify({ available: !!box || out.length > 0, tv: chatWant(), room: roomName(), online: on ? on.getAttribute('aria-label') : '', messages: out });
   };
   // A message typed on the phone, sent as the site itself would: put in its
   // chat box (a Slate editor) and its own Send pressed. 'ok', or why not.
@@ -4331,15 +4352,46 @@
   // (put back each tick: the site rewrites <html>'s classes as it loads)
   function syncChat(){
     if (location.host.indexOf('mde.tv') >= 0) return;
-    var want = false;
-    try { want = localStorage.getItem('__ftv_chat') === '1'; } catch (e) {}
-    if (want !== chatOn()) document.documentElement.classList.toggle('__ftv_chat', want);
+    if (Date.now() < chatMoving) return;
+    var want = chatWant(), h = document.documentElement.classList;
+    ['__ftv_chat', '__ftv_chat_in', '__ftv_chat_pic'].forEach(function(c){ if (h.contains(c) !== want) h.toggle(c, want); });
   }
   syncChat();
+  // Up/Down: the camera before or after, by name on a tag; the last one
+  // stopped on is opened, so holding the key runs through them.
+  var tagEl = null, tagTimer = null, stepTimer = null, stepTo = null;
+  function roomTag(name){
+    if (!tagEl) { tagEl = document.createElement('div'); tagEl.id = '__ftv_roomtag'; }
+    if (!tagEl.isConnected) { document.body.appendChild(tagEl); void tagEl.offsetWidth; }
+    tagEl.textContent = name;
+    tagEl.classList.add('__ftv_on');
+    clearTimeout(tagTimer);
+    tagTimer = setTimeout(function(){ tagEl.classList.remove('__ftv_on'); }, 3000);
+  }
+  function roomStep(d){
+    var list = roomTiles(), from = stepTo || roomName(), at = -1;
+    if (!list.length) return;
+    list.forEach(function(x, i){ if (x.name === from) at = i; });
+    stepTo = list[(at + d + list.length) % list.length].name;
+    roomTag(stepTo);
+    clearTimeout(stepTimer);
+    stepTimer = setTimeout(function(){
+      var name = stepTo, t = roomTiles().filter(function(x){ return x.name === name; })[0];
+      stepTo = null;
+      if (t && roomBox() && name !== roomName()) clickRoomTile(t.el, name);
+    }, 500);
+  }
+  // In an open room. Nothing up: Left/Right slide the chat in or out,
+  // Up/Down change camera, Select brings up the strip of rooms. With the
+  // strip: Left/Right pick, Select goes there, Up/Down put it away.
   function roomKey(dir){
-    if (dir === 'up') { window.__ftvChat('toggle'); roomInfo(true); return; }
-    if (dir === 'down') { hideRoomInfo(); return; }
-    if (!roomInfoOn) { roomInfo(); return; }
+    if (!roomInfoOn) {
+      if (dir === 'left' || dir === 'right') window.__ftvChat('toggle');
+      else if (dir === 'up' || dir === 'down') roomStep(dir === 'up' ? -1 : 1);
+      else roomInfo();
+      return;
+    }
+    if (dir === 'up' || dir === 'down') { hideRoomInfo(); return; }
     if (dir === 'left' || dir === 'right') {
       roomSel = Math.max(0, Math.min(roomList.length - 1, roomSel + (dir === 'left' ? -1 : 1)));
       roomInfo(true);

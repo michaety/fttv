@@ -25,6 +25,7 @@ Unofficial. Not affiliated with, endorsed by, or supported by either site.
 - **[Link your phone](#link-your-phone):** browse, search and play on the TV from your phone, plus
   themes, comments, and more.
 - **Cable Box (MDE):** Tune in to MDE's TV channels and guide.
+- **Streams (Fishtank):** watch the house room by room, with chat on the TV or on your phone.
 - **Search:** MDE's search box is in the header.
 - **63% less CPU:** compared with v1.0, measured on MDE's homepage.
 - **Subtitles:** on MDE, from the Menu (☰) button.

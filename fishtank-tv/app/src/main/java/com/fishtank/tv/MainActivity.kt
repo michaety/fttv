@@ -167,18 +167,43 @@ class MainActivity : Activity() {
                 /* An opened room of the off-season replay (the homepage's
                    room grid): the whole screen, not the site's half-height
                    panel beside its chat. */
-                div.fixed.top-0:has(> button video) { top: 0 !important; left: 0 !important; width: 100vw !important; height: 100vh !important; max-height: none !important; z-index: 2147483000 !important; border-radius: 0 !important; background: #000 !important; }
-                div.fixed.top-0:has(> button video) > button { scale: none !important; transform: none !important; }
+                div.fixed.top-0:has(> button.group) { top: 0 !important; left: 0 !important; width: 100vw !important; height: 100vh !important; max-height: none !important; z-index: 2147483000 !important; border-radius: 0 !important; background: #000 !important; }
+                div.fixed.top-0:has(> button.group) > button { --ftv-zoom: 1; scale: none !important; transform: none !important; }
                 /* (nor the cursor's highlight, left on whatever is under it) */
-                html:has(div.fixed.top-0 > button video) #__ftv_veil { display: none !important; }
+                html:has(div.fixed.top-0 > button.group) #__ftv_veil { display: none !important; }
                 /* ...with nothing over the picture: the room's name, and the
                    day and time (in the site's panel beside it), only while
                    html.__ftv_roominfo is set -- a few seconds after a button
                    press (dpad.js roomInfo). */
-                div.fixed.top-0:has(> button video) div.absolute.left-0[class*="z-[3]"] { opacity: 0 !important; transition: opacity .25s !important; }
-                html.__ftv_roominfo div.fixed.top-0:has(> button video) div.absolute.left-0[class*="z-[3]"] { opacity: 1 !important; }
-                html.__ftv_roominfo div.fixed.top-0:has(> div.absolute.bottom-0.right-0):not(:has(> button video)) { top: 0 !important; left: 0 !important; width: 100vw !important; height: 100vh !important; z-index: 2147483001 !important; background: transparent !important; box-shadow: none !important; pointer-events: none !important; }
-                html.__ftv_roominfo div.fixed.top-0:has(> div.absolute.bottom-0.right-0):not(:has(> button video)) > :not(div.absolute.bottom-0.right-0) { visibility: hidden !important; }
+                div.fixed.top-0:has(> button.group) div.absolute.left-0[class*="z-[3]"] { opacity: 0 !important; transition: opacity .25s !important; }
+                html.__ftv_roominfo div.fixed.top-0:has(> button.group) div.absolute.left-0[class*="z-[3]"] { opacity: 1 !important; }
+                html.__ftv_roominfo div.fixed.top-0:has(> div.absolute.bottom-0.right-0):not(:has(> button.group)) { top: 0 !important; left: 0 !important; width: 100vw !important; height: 100vh !important; z-index: 2147483001 !important; background: transparent !important; box-shadow: none !important; pointer-events: none !important; }
+                html.__ftv_roominfo div.fixed.top-0:has(> div.absolute.bottom-0.right-0):not(:has(> button.group)) > :not(div.absolute.bottom-0.right-0) { visibility: hidden !important; }
+                /* ...and the other rooms, a strip along the bottom (dpad.js
+                   renderRoomStrip); the day and time sit above it. */
+                html.__ftv_roominfo div.fixed.top-0:has(> div.absolute.bottom-0.right-0):not(:has(> button.group)) > div.absolute.bottom-0.right-0 { bottom: 122px !important; }
+                #__ftv_rooms { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 2147483003; padding: 26px 18px 14px; background: linear-gradient(transparent, rgba(0,0,0,.88) 45%); }
+                html.__ftv_roominfo:has(div.fixed.top-0 > button.group) #__ftv_rooms { display: block; }
+                #__ftv_rooms .__ftv_hint { color: #fff; opacity: .75; font-size: 11px; margin: 0 0 6px 4px; text-shadow: 0 1px 2px #000; white-space: pre; }
+                #__ftv_rooms .__ftv_list { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; padding: 5px 6px; }
+                #__ftv_rooms .__ftv_list::-webkit-scrollbar { display: none; }
+                #__ftv_rooms .__ftv_room { flex: 0 0 118px; height: 78px; border-radius: 6px; overflow: hidden; background: #222; outline: 2px solid transparent; position: relative; opacity: .8; }
+                #__ftv_rooms .__ftv_room img { width: 100%; height: 100%; object-fit: cover; display: block; }
+                #__ftv_rooms .__ftv_room span { position: absolute; left: 6px; top: 4px; right: 4px; color: #fff; font-size: 11px; font-weight: 700; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
+                #__ftv_rooms .__ftv_room.__ftv_on { outline-color: #fff; opacity: 1; transform: scale(1.06); }
+                #__ftv_rooms .__ftv_room.__ftv_cur::after { content: 'Watching'; position: absolute; right: 5px; bottom: 4px; font-size: 9px; color: #fff; background: rgba(0,0,0,.65); padding: 1px 5px; border-radius: 3px; }
+                /* The site's chat, as a column beside an open room (Up shows
+                   and hides it: html.__ftv_chat). Reading only: its input
+                   needs a keyboard. */
+                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) { display: flex !important; top: 0 !important; right: 0 !important; bottom: 0 !important; left: auto !important; width: 26vw !important; height: 100vh !important; max-height: none !important; margin: 0 !important; z-index: 2147483002 !important; border-radius: 0 !important; transform: none !important; translate: none !important; }
+                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) > div { border-radius: 0 !important; padding: 8px !important; height: 100% !important; }
+                html.__ftv_chat:has(div.fixed.top-0 > button.group) #chat-input { display: none !important; }
+                html.__ftv_chat div.fixed.top-0:has(> button.group) { width: 74vw !important; }
+                html.__ftv_chat.__ftv_roominfo div.fixed.top-0:has(> div.absolute.bottom-0.right-0):not(:has(> button.group)) { width: 74vw !important; }
+                html.__ftv_chat #__ftv_rooms { right: 26vw; }
+                /* (see __ftvChat: a second, tiny resize) */
+                html.__ftv_nudge div.fixed.top-0:has(> button.group) { width: calc(100vw - 2px) !important; }
+                html.__ftv_chat.__ftv_nudge div.fixed.top-0:has(> button.group) { width: calc(74vw - 2px) !important; }
                 /* "Get Fishbucks" purchase CTA (top-right) */
                 div.fixed.top-0.right-0 { display: none !important; }
                 /* season-pass upsell toast */

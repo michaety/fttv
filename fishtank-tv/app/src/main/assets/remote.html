@@ -30,6 +30,7 @@
 <main id="main">
   <section id="results" hidden><div class="head"><h2>Results</h2></div><div class="plist"></div></section>
   <section id="cameras" hidden><div class="head"><h2>Live</h2></div><div class="row"></div></section>
+  <section id="chat" hidden><div class="head"><h2>Chat</h2><span class="chatbtns"><button class="more" id="chatHere">Read here</button><button class="more" id="chatTv">Show on TV</button></span></div><div class="chatlist" hidden></div></section>
   <section id="spotlight" hidden><div class="head"><h2>Spotlight</h2></div><div class="spot"></div><div class="dots"></div></section>
   <div id="recent"></div>
   <div id="sections"><p class="empty" style="margin-top:18px">Loading…</p></div>
@@ -1555,6 +1556,57 @@
   }
 
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) { load(); poll(); } });
+  // ---- Chat (fishtank) ---------------------------------------------------
+  // The site's chat as the TV has it: read here on the phone, or put beside
+  // the picture on the TV (either, both or neither).
+  var chatOpen = false, chatTv = false, chatSeen = {}, chatMsgs = [], chatTimer = null;
+  try { chatOpen = localStorage.getItem('chatHere') === '1'; } catch (e) {}
+  function chatDraw(d){
+    var list = $('#chat .chatlist');
+    $('#chatHere').textContent = chatOpen ? 'Hide here' : 'Read here';
+    $('#chatTv').textContent = chatTv ? 'Hide on TV' : 'Show on TV';
+    list.hidden = !chatOpen;
+    if (!chatOpen) return;
+    (d && d.messages || []).forEach(function(m){
+      var k = m.user + '|' + m.time + '|' + m.text;
+      if (chatSeen[k]) return;
+      chatSeen[k] = 1;
+      chatMsgs.push(m);
+    });
+    if (chatMsgs.length > 120) chatMsgs = chatMsgs.slice(-120);
+    var atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40, had = list.children.length;
+    list.innerHTML = '';
+    if (!chatMsgs.length) {
+      list.appendChild(el('p', 'empty', d && d.available ? 'Nothing said yet.' : 'Open a stream on the TV and the chat shows up here.'));
+      return;
+    }
+    chatMsgs.forEach(function(m){
+      var p = el('p', 'chatmsg'), u = el('b', '', m.user || '?');
+      if (m.color) u.style.color = m.color;
+      p.appendChild(u);
+      p.appendChild(document.createTextNode(' ' + m.text));
+      list.appendChild(p);
+    });
+    if (atEnd || !had) list.scrollTop = list.scrollHeight;
+  }
+  function chatPoll(params){
+    if (!fishtank) return;
+    api('/api/chat', params).then(function(d){ chatTv = !!d.tv; chatDraw(d); }).catch(function(){});
+  }
+  function chatSync(){
+    if (chatTimer) { clearInterval(chatTimer); chatTimer = null; }
+    if (chatOpen) chatTimer = setInterval(function(){ if (!document.hidden) chatPoll(); }, 3000);
+  }
+  if (fishtank) {
+    $('#chat').hidden = false;
+    $('#chatHere').onclick = function(){
+      chatOpen = !chatOpen;
+      try { localStorage.setItem('chatHere', chatOpen ? '1' : '0'); } catch (e) {}
+      chatDraw(); chatSync(); if (chatOpen) chatPoll();
+    };
+    $('#chatTv').onclick = function(){ chatTv = !chatTv; chatDraw(); chatPoll({ show: chatTv ? '1' : '0' }); };
+    chatSync(); chatPoll();
+  }
   // ---- Live (mde) --------------------------------------------------------
   var liveSig = '';
   var liveOpen = false, liveTimer = null, liveData = null, sched = null, schedTimer = null;

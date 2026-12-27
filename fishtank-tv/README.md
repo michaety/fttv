@@ -173,8 +173,18 @@ same reason.
   series in `NO_NEXT_UP` (Stand-Up, FILMS, The Vault and other collections).
   On fishtank it's the next episode in its season (`ftOrderSeasons` sorts
   the public episode list: by number with Extras after, else natural order).
-- On launch the cursor starts on the first Continue watching card, or on
-  fishtank's top-left episode. Fishtank opens on /episodes unless a listed
+- Streams (fishtank): the top row of /episodes (`renderStreamsRow`), one card
+  per room that's on: live cameras from `/v1/live-streams`, or off-season the
+  site's replay of a past season from `/v1/archives/live`. A card opens its
+  room on the live page (`__ftvRemoteCamera`), and Back returns to that card
+  (`__ftv_room_from`/`__ftv_room_last` in sessionStorage). In a room
+  (`roomKey`), a press shows its name, day and time and a strip of the other
+  rooms for 6s: Left/Right pick, Select switches, Up shows or hides chat,
+  Down or Back puts it away. The site takes a first tap on a room as hover, so
+  `clickRoomTile` taps again. The chat is the site's own, hidden at TV width
+  and shown by siteCss under `html.__ftv_chat` (kept in localStorage).
+- On launch the cursor starts on fishtank's Streams row, else the first
+  Continue watching card, or on fishtank's top-left episode. Fishtank opens on /episodes unless a listed
   camera is online (`PhoneRemote.fishtankLive`), then on the live page.
 - Not signed in: the TV opens on "Sign in to …" with the phone QR; the phone
   page opens on an email/password form, POSTed (never in a URL) to
@@ -253,6 +263,10 @@ page.
   from `/v1/site/landing`, every playlist (New, Popular, Free...), the
   Spotlight (its "Featured" playlist) and the series list. Unlike
   `/v1/playlists/<id>`, that endpoint has `watched` flags.
+- `/api/chat` (fishtank): the chat messages the TV's page holds
+  (`__ftvChatRead`, only the rows the site has drawn); `show=1`/`0` also shows
+  or hides the chat on the TV. The phone page polls it every 3s while its
+  chat is open.
 - `/api/series?tag=`: one series' episodes from `/v1/series/<tag>/videos`,
   newest first.
 - `/api/search?q=`: `/v1/search?query=`. Results carry a series id, not a

@@ -372,6 +372,12 @@ class PhoneRemote(private val context: Context, private val host: Host) {
                     json(JSONObject().put("ok", true))
                 }
             }
+            "/api/chat" -> if (!fishtank) Triple("400 Bad Request", "text/plain", "fishtank only") else {
+                // show=1/0 puts the chat beside the picture on the TV, or takes it away.
+                q["show"]?.let { evalOnMain("window.__ftvChat && window.__ftvChat('${if (it == "1") "on" else "off"}')") }
+                val r = evalOnMain("window.__ftvChatRead ? window.__ftvChatRead() : null")?.let { unquote(it) }
+                json(try { JSONObject(r ?: "") } catch (e: Exception) { JSONObject().put("available", false).put("messages", JSONArray()) })
+            }
             "/api/cmd" -> {
                 val code = when (q["c"]) {
                     "toggle" -> "window.__ftvTogglePlay && window.__ftvTogglePlay()"

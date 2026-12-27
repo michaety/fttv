@@ -1684,7 +1684,7 @@
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) { load(); poll(); } });
   // ---- Chat (fishtank) ---------------------------------------------------
   // The site's chat, as the TV's page has it: under the map in the player.
-  var chatTv = false, chatSeen = {}, chatTimer = null;
+  var chatTv = false, chatNames = [], chatSeen = {}, chatTimer = null;
   // *name* is one of the site's emotes, [[name]] an item, @name a mention.
   function chatText(p, text){
     text.split(/(\*[a-z0-9_-]+\*|\[\[[^\]]+\]\]|@[\w.-]+)/i).forEach(function(t){
@@ -1711,11 +1711,19 @@
       chatSeen[m.id] = 1;
       var e = list.querySelector('.empty');
       if (e) e.remove();
-      var p = el('p', 'chatmsg'), u = el('b', '', m.user || '?');
-      if (m.color) u.style.color = m.color;
+      // An action ("soon waves") comes from a user called "emote", with the
+      // one who did it leading the text: a line of its own, as on the site.
+      var act = /^emote$/i.test(m.user || '') || /^emote$/i.test(m.type || ''), who = m.user || '?', said = m.text || '';
+      if (act) {
+        who = said.split(' ')[0];
+        chatNames.forEach(function(n){ if (n.length > who.length && said.indexOf(n + ' ') === 0) who = n; });   // (names with spaces)
+        said = said.slice(who.length + 1);
+      } else if (m.user && chatNames.indexOf(m.user) < 0) chatNames.push(m.user);
+      var p = el('p', 'chatmsg' + (act ? ' action' : '')), u = el('b', '', who);
+      if (m.color && !act) u.style.color = m.color;
       p.appendChild(u);
       p.appendChild(document.createTextNode(' '));
-      chatText(p, m.text || '');
+      chatText(p, said);
       list.appendChild(p);
     });
     while (list.children.length > 250) list.firstChild.remove();

@@ -30,7 +30,6 @@
 <main id="main">
   <section id="results" hidden><div class="head"><h2>Results</h2></div><div class="plist"></div></section>
   <section id="cameras" hidden><div class="head"><h2>Live</h2><button class="more" id="mapBtn" hidden>Map</button></div><div class="row"></div><div class="housemap" hidden></div></section>
-  <section id="chat" hidden><div class="head"><h2>Chat</h2><span class="chatbtns"><button class="more" id="chatHere">Read here</button><button class="more" id="chatTv">Show on TV</button></span></div><div class="chatlist" hidden></div></section>
   <section id="spotlight" hidden><div class="head"><h2>Spotlight</h2></div><div class="spot"></div><div class="dots"></div></section>
   <div id="recent"></div>
   <div id="sections"><p class="empty" style="margin-top:18px">Loading…</p></div>
@@ -69,8 +68,10 @@
       <button id="plClose" aria-label="Close" data-icon="down"></button>
       <div class="pl-head"><b id="plTitle"></b><span id="plSub"></span></div>
       <button id="plSeries" aria-label="All episodes" data-icon="list" hidden></button>
+      <button id="plRoomStop" aria-label="Stop" data-icon="stop"></button>
     </div>
     <div class="pl-art"><div class="frame" id="plArt"><div class="spin"><i></i><span>Starting on the TV…</span></div></div></div>
+    <div class="pl-rooms" id="plRooms"></div>
     <div class="pl-device"><i data-icon="cast"></i><span id="plDevice">Playing on your TV</span></div>
     <div class="pl-seek" id="plSeek">
       <span id="plT">0:00</span>
@@ -92,6 +93,11 @@
       <button id="plStop"><i data-icon="stop"></i>Stop</button>
     </div>
    </div>
+    <section class="pl-chat" id="plChat">
+      <div class="pc-head"><span id="pcOnline"></span><button id="pcTv">Show chat on TV</button></div>
+      <div class="pc-list" id="pcList"></div>
+      <form class="pc-form" id="pcForm"><input type="text" id="pcText" maxlength="200" placeholder="Say something in chat" autocomplete="off" enterkeyhint="send" aria-label="Chat message"><button id="pcSend">Send</button></form>
+    </section>
     <section class="pl-comments" id="plComments"></section>
   </div>
   <div class="pl-sheet" id="plSheet">
@@ -408,7 +414,9 @@
         fill($('#cameras'), anyOnline ? d.cameras : [], cameraCard, 'No cameras are live right now.');
         // (off-season the cameras are the site's replay of a past season)
         $('#cameras h2').textContent = d.replay ? 'Replay: ' + d.replay : 'Live';
-        houseMap(anyOnline && /^Season 2\b/.test(d.replay || '') ? d.cameras : null);
+        allRooms = anyOnline ? d.cameras : [];
+        replayName = d.replay || '';
+        houseMap(anyOnline && /^Season 2\b/.test(replayName) ? d.cameras : null);
       }
       showRecent(d.recent);
       if (!fishtank) spotlight(d.spotlight);
@@ -468,26 +476,53 @@
     api('/api/play', { path: v.path, title: v.title || '', series: v.series || '', thumb: v.thumb || '' })
       .then(function(){ setTimeout(poll, 2500); }).catch(offline);
   }
+  // To that room on the TV, and here its player: the map, with the chat below.
   function camera(c){
     mapNow = c.name; mapMark();
-    api('/api/camera', { name: c.name }).then(function(){ setTimeout(poll, 3000); }).catch(offline);
+    pending = { path: '/', room: c.name, at: Date.now() };
+    showNow({ path: '/', video: true, room: c.name, title: c.name, playing: true, t: 0, dur: 0, device: now && now.device });
+    if (!playerOpen) openPlayer();
+    api('/api/camera', { name: c.name }).then(function(){ setTimeout(poll, 1500); }).catch(offline);
   }
-  // The Season 2 house as a floor plan (our own drawing, rooms sized to be
-  // tapped rather than to scale): [left, top, width, height] on a 340 x 470
-  // plan. The last three aren't on the show's map: they go beside the house.
+  // The Season 2 house, drawn after the map the show had: a green plan on a
+  // black screen, and a red button per camera, wired to its room.
+  // name: [label, button x, y, wire, room outline]. The last three aren't on
+  // the show's map: buttons only.
   var HOUSE_S2 = {
-    'Bedroom 3': [0, 0, 120, 84], 'The Bunk': [120, 0, 80, 84], 'Hallway Upstairs': [140, 84, 90, 66], 'Bedroom 2': [230, 0, 110, 75],
-    'Master Bathroom': [0, 84, 66, 66], 'Upstairs Bathroom': [66, 84, 74, 66], 'Bedroom 1': [230, 75, 110, 75],
-    'Dog House': [0, 150, 130, 70], 'Hallway Downstairs': [130, 150, 120, 70],
-    'Kitchen': [0, 220, 115, 90], 'Living Room': [115, 220, 135, 90],
-    'Lounge': [0, 310, 250, 70], 'Bar': [0, 380, 120, 46], 'Downstairs Bathroom': [0, 426, 120, 44],
-    'Attic': [262, 220, 78, 50, 1], 'Confessional': [262, 274, 78, 50, 1], 'Director': [262, 328, 78, 50, 1]
+    'Bedroom 3': ['BR3', 95, 0, 'M182 128V212H212', '212,182 316,182 316,284 212,284'],
+    'The Bunk': ['BNK', 232, 0, 'M328 128V182', '316,182 372,182 372,256 316,256'],
+    'Hallway Upstairs': ['UHW', 369, 0, 'M386 128V262', '316,256 450,256 450,284 408,284 408,342 348,342 348,284 316,284'],
+    'Bedroom 2': ['BR2', 506, 0, 'M526 128V182', '402,182 542,182 542,256 402,256'],
+    'Master Bathroom': ['MBT', 6, 172, 'M134 284H180V294H212', '212,284 276,284 276,342 212,342'],
+    'Upstairs Bathroom': ['UBT', 6, 309, 'M134 396H300V342', '276,284 348,284 348,342 276,342'],
+    'Dog House': ['DOG', 6, 446, 'M134 460H178V352H212', '212,342 326,342 326,460 212,460'],
+    'Kitchen': ['KTC', 6, 583, 'M134 596H188V556H212', '212,466 338,466 338,594 212,594'],
+    'Bedroom 1': ['BR1', 586, 172, 'M586 318H542', '450,256 542,256 542,342 408,342 408,284 450,284'],
+    'Hallway Downstairs': ['DHW', 586, 309, 'M586 412H450', '326,342 450,342 450,420 326,420'],
+    'Living Room': ['LVR', 586, 446, 'M586 516H450', '338,420 450,420 450,594 338,594'],
+    'Lounge': ['LNG', 586, 583, 'M586 668H450', '212,594 450,594 450,706 212,706'],
+    'Downstairs Bathroom': ['DBT', 174, 826, 'M228 826V802', '212,756 304,756 304,802 212,802'],
+    'Bar': ['BAR', 311, 826, 'M376 826V732H304', '212,706 304,706 304,756 212,756'],
+    'Attic': ['ATC', 6, 826], 'Confessional': ['CNF', 448, 826], 'Director': ['DIR', 586, 826]
   };
-  var mapRooms = null, mapOn = true, mapNow = '';
+  // Walls, with their doorways left open; then the counters and the cameras' views.
+  var HOUSE_WALLS = 'M372 256V182H212V802H304V706H450V342H542V182H402V256H542 M316 182V194M316 214V284H212 M316 256H450V276' +
+    ' M212 342H348V284H276V342 M408 342H450M408 342V284H440 M348 306H378M348 318H378M348 330H378M378 300V342' +
+    ' M212 460H276M306 460H326V410H378V430H338V594M306 594H338M276 594H212 M408 410H450M408 410V430H450 M212 466H276 M212 756H238M238 748V764H304';
+  var HOUSE_CAMS = 'M220 274V246A28 28 0 0 1 248 274Z M324 248V220A28 28 0 0 1 352 248Z M534 190V218A28 28 0 0 1 506 190Z M534 334V306A28 28 0 0 0 506 334Z' +
+    ' M220 350V378A28 28 0 0 0 248 350Z M362 400A30 26 0 0 1 422 400Z M442 438V466A30 30 0 0 1 412 438Z M330 586V558A28 28 0 0 0 302 586Z' +
+    ' M384 606H410L424 640A40 40 0 0 1 384 606Z M246 742V714A28 28 0 0 1 274 742Z';
+  var mapRooms = null, mapOn = true, mapNow = '', allRooms = [], replayName = '';
   try { mapOn = localStorage.getItem('houseMap') !== '0'; } catch (e) {}
+  function svgEl(tag, attrs, parent){
+    var e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
   function mapMark(){
-    [].forEach.call(document.querySelectorAll('.housemap button'), function(b){
-      b.classList.toggle('now', b.dataset.room === mapNow);
+    [].forEach.call(document.querySelectorAll('.hm [data-room]'), function(b){
+      b.classList.toggle('now', b.getAttribute('data-room') === mapNow);
     });
   }
   function mapShow(){
@@ -497,33 +532,70 @@
     $('#cameras .row').hidden = on;
     $('#cameras .housemap').hidden = !on;
   }
+  function drawMap(rooms){
+    var box = el('div', 'hm');
+    box.appendChild(el('div', 'hm-title', 'MAP'));
+    var s = svgEl('svg', { viewBox: '0 0 720 954' }, box);
+    var byName = {};
+    rooms.forEach(function(c){ byName[c.name] = c; });
+    var names = Object.keys(HOUSE_S2).filter(function(n){ return byName[n]; });
+    names.forEach(function(n){ if (HOUSE_S2[n][3]) svgEl('path', { d: HOUSE_S2[n][3], 'class': 'hm-wire', 'data-room': n }, s); });
+    names.forEach(function(n){ if (HOUSE_S2[n][4]) svgEl('polygon', { points: HOUSE_S2[n][4], 'class': 'hm-room', 'data-room': n }, s); });
+    svgEl('path', { d: HOUSE_CAMS, 'class': 'hm-cam' }, s);
+    svgEl('path', { d: 'M212 474H276V486H226V584H276V594H212Z M242 416L256 430L242 446L226 432Z', 'class': 'hm-fix' }, s);
+    svgEl('path', { d: HOUSE_WALLS, 'class': 'hm-wall' }, s);
+    svgEl('rect', { x: 372, y: 572, width: 44, height: 26, 'class': 'hm-wall' }, s);
+    names.forEach(function(n){
+      var h = HOUSE_S2[n], c = byName[n];
+      var g = svgEl('g', { 'class': 'hm-b' + (c.online ? '' : ' off'), 'data-room': n, role: 'button', tabindex: c.online ? 0 : -1,
+                           'aria-label': n + (c.online ? '' : ', no signal') }, s);
+      svgEl('rect', { x: h[1], y: h[2], width: 128, height: 128 }, g);
+      svgEl('text', { x: h[1] + 64, y: h[2] + 78 }, g).textContent = h[0];
+      if (c.online) g.onclick = function(){ camera(c); };
+      else { g.setAttribute('aria-disabled', 'true'); g.onclick = function(){ toast(n + ': no signal'); }; }
+    });
+    return box;
+  }
   function houseMap(rooms){
     mapRooms = rooms;
     var box = $('#cameras .housemap');
     box.innerHTML = '';
-    var plan = el('div', 'plan');
-    (rooms || []).forEach(function(c){
-      var p = HOUSE_S2[c.name];
-      if (!p) return;
-      var b = el('button', (c.online ? '' : 'off') + (p[4] ? ' out' : ''));
-      b.dataset.room = c.name;
-      b.style.left = p[0] / 3.4 + '%'; b.style.top = p[1] / 4.7 + '%';
-      b.style.width = p[2] / 3.4 + '%'; b.style.height = p[3] / 4.7 + '%';
-      if (c.online) img(b, c.thumb, true);
-      b.appendChild(el('span', '', c.name));
-      if (c.online) b.onclick = function(){ camera(c); };
-      else { b.disabled = true; b.setAttribute('aria-label', c.name + ', no signal'); }
-      plan.appendChild(b);
-    });
-    box.appendChild(plan);
+    if (rooms) box.appendChild(drawMap(rooms));
+    roomsDrawn = '';
     mapMark(); mapShow();
-    if (rooms) api('/api/chat').then(function(d){ mapNow = d.room || ''; mapMark(); }).catch(function(){});
+    if (playerOpen && now && now.room) roomPlayer(now);
   }
   $('#mapBtn').onclick = function(){
     mapOn = !mapOn;
     try { localStorage.setItem('houseMap', mapOn ? '1' : '0'); } catch (e) {}
     mapShow();
   };
+  // The player while a room is on: the map (or the rooms' pictures, where
+  // there's no map) in place of the picture and controls, the chat below.
+  var roomsDrawn = '';
+  function roomPlayer(s){
+    var on = !!s.room, was = $('#player').classList.contains('room');
+    $('#player').classList.toggle('room', on);
+    if (on !== was) chatSync();
+    if (!on) return;
+    $('#plTitle').textContent = s.room;
+    $('#plSub').textContent = [replayName, s.device].filter(Boolean).join(' · ');
+    $('#plBg').style.backgroundImage = '';
+    var key = (mapRooms ? 'map' : 'list') + allRooms.map(function(c){ return c.name + c.online; }).join();
+    if (key !== roomsDrawn) {
+      roomsDrawn = key;
+      var box = $('#plRooms');
+      box.innerHTML = '';
+      if (mapRooms) box.appendChild(drawMap(mapRooms));
+      else {
+        var row = el('div', 'row');
+        allRooms.forEach(function(c){ if (c.online) row.appendChild(cameraCard(c)); });
+        box.appendChild(row);
+      }
+      mapMark();
+    }
+    if (!chatTimer) chatSync();
+  }
 
   // ---- Now playing ----
   // now: the TV's last status; nowAt: when it came. Between polls the time
@@ -537,6 +609,12 @@
     return now.dur ? Math.min(t, now.dur) : t;
   }
   function showNow(s){
+    if (s.room) {
+      var rc = allRooms.filter(function(c){ return c.name === s.room; })[0];
+      s.thumb = rc ? rc.thumb : '';
+    }
+    $('#now').classList.toggle('room', !!s.room);
+    if ((s.room || '') !== mapNow) { mapNow = s.room || ''; mapMark(); }
     now = s;
     nowAt = Date.now();
     $('#now').classList.add('on');
@@ -588,7 +666,7 @@
       }
       // Still starting until the TV is actually playing it: while the page
       // loads the TV reports the new path with no video, which would hide the bar.
-      if (pending && ((s.path === pending.path && s.video) || Date.now() - pending.at > 20000)) pending = null;
+      if (pending && ((s.path === pending.path && s.video && (!pending.room || s.room === pending.room)) || Date.now() - pending.at > 20000)) pending = null;
       if (s.video) {
         idlePolls = 0;
         // Just pressed something: keep what the press showed until the TV catches up.
@@ -600,6 +678,7 @@
       if (pending) return;
       $('#now').classList.remove('on');
       now = null;
+      if (mapNow) { mapNow = ''; mapMark(); }
       if (playerOpen && ++idlePolls > 5) history.back();
     }).catch(offline).then(function(){ pollTimer = setTimeout(poll, 1500); });
   }
@@ -659,6 +738,7 @@
   }
   function closePlayer(){
     playerOpen = false;
+    chatSync();
     clearTimeout(queueTimer);
     var p = $('#player');
     p.classList.remove('on', 'drag');
@@ -672,7 +752,7 @@
     var main = $('#plMain'), p = $('#player'), y0 = null, dy = 0;
     main.addEventListener('touchstart', function(e){
       // Only from the top: further down, a downward swipe scrolls back up.
-      if (e.target.closest('input, textarea, .pl-ctrls, .pl-extra, .pl-comments') || main.scrollTop > 0) return;
+      if (e.target.closest('input, textarea, .pl-ctrls, .pl-extra, .pl-comments, .pl-chat, .row') || main.scrollTop > 0) return;
       y0 = e.touches[0].clientY; dy = 0;
     }, { passive: true });
     main.addEventListener('touchmove', function(e){
@@ -770,6 +850,8 @@
     if (!s) return;
     // (Live TV has its own page, not the player)
     if (s.live && !fishtank) { if (playerOpen) history.back(); return; }
+    roomPlayer(s);
+    if (s.room) { plPath = null; return; }
     // The episode's own details (once loaded) name things better than the TV page.
     var ep = plEp && s.path === plPath ? plEp : null;
     $('#plTitle').textContent = (ep && ep.title) || s.title || 'Playing on the TV';
@@ -1611,56 +1693,81 @@
 
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) { load(); poll(); } });
   // ---- Chat (fishtank) ---------------------------------------------------
-  // The site's chat as the TV has it: read here on the phone, or put beside
-  // the picture on the TV (either, both or neither).
-  var chatOpen = false, chatTv = false, chatSeen = {}, chatMsgs = [], chatTimer = null;
-  try { chatOpen = localStorage.getItem('chatHere') === '1'; } catch (e) {}
-  function chatDraw(d){
-    var list = $('#chat .chatlist');
-    $('#chatHere').textContent = chatOpen ? 'Hide here' : 'Read here';
-    $('#chatTv').textContent = chatTv ? 'Hide on TV' : 'Show on TV';
-    list.hidden = !chatOpen;
-    if (!chatOpen) return;
-    (d && d.messages || []).forEach(function(m){
-      var k = m.user + '|' + m.time + '|' + m.text;
-      if (chatSeen[k]) return;
-      chatSeen[k] = 1;
-      chatMsgs.push(m);
+  // The site's chat, as the TV's page has it: under the map in the player.
+  var chatTv = false, chatSeen = {}, chatTimer = null;
+  // *name* is one of the site's emotes, [[name]] an item, @name a mention.
+  function chatText(p, text){
+    text.split(/(\*[a-z0-9_-]+\*|\[\[[^\]]+\]\]|@[\w.-]+)/i).forEach(function(t){
+      var m;
+      if ((m = /^\*([a-z0-9_-]+)\*$/i.exec(t))) {
+        var i = el('img', 'emote');
+        i.alt = m[1];
+        i.onerror = function(){ i.replaceWith(document.createTextNode(t)); };
+        i.src = 'https://cdn.fishtank.live/emojis/32/emotion_' + m[1].toLowerCase() + '.png';
+        p.appendChild(i);
+      } else if ((m = /^\[\[(.+)\]\]$/.exec(t))) p.appendChild(el('i', 'item', m[1]));
+      else if (/^@./.test(t)) p.appendChild(el('span', 'at', t));
+      else if (t) p.appendChild(document.createTextNode(t));
     });
-    if (chatMsgs.length > 120) chatMsgs = chatMsgs.slice(-120);
-    var atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40, had = list.children.length;
-    list.innerHTML = '';
-    if (!chatMsgs.length) {
-      list.appendChild(el('p', 'empty', d && d.available ? 'Nothing said yet.' : 'Open a stream on the TV and the chat shows up here.'));
-      return;
-    }
-    chatMsgs.forEach(function(m){
+  }
+  function chatDraw(d){
+    var list = $('#pcList');
+    $('#pcTv').textContent = chatTv ? 'Hide chat on TV' : 'Show chat on TV';
+    if (!d) return;
+    $('#pcOnline').textContent = d.online ? d.online + ' online' : 'Chat';
+    var atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 60, first = !list.querySelector('p.chatmsg');
+    (d.messages || []).forEach(function(m){
+      if (chatSeen[m.id]) return;
+      chatSeen[m.id] = 1;
+      var e = list.querySelector('.empty');
+      if (e) e.remove();
       var p = el('p', 'chatmsg'), u = el('b', '', m.user || '?');
       if (m.color) u.style.color = m.color;
       p.appendChild(u);
-      p.appendChild(document.createTextNode(' ' + m.text));
+      p.appendChild(document.createTextNode(' '));
+      chatText(p, m.text || '');
       list.appendChild(p);
     });
-    if (atEnd || !had) list.scrollTop = list.scrollHeight;
+    while (list.children.length > 250) list.firstChild.remove();
+    if (!list.children.length) list.appendChild(el('p', 'empty', 'No messages yet.'));
+    if (atEnd || first) list.scrollTop = list.scrollHeight;
   }
   function chatPoll(params){
-    if (!fishtank) return;
     api('/api/chat', params).then(function(d){ chatTv = !!d.tv; chatDraw(d); }).catch(function(){});
   }
   function chatSync(){
     if (chatTimer) { clearInterval(chatTimer); chatTimer = null; }
-    if (chatOpen) chatTimer = setInterval(function(){ if (!document.hidden) chatPoll(); }, 3000);
+    if (!playerOpen || !$('#player').classList.contains('room')) return;
+    chatPoll();
+    chatTimer = setInterval(function(){ if (!document.hidden) chatPoll(); }, 3000);
   }
-  if (fishtank) {
-    $('#chat').hidden = false;
-    $('#chatHere').onclick = function(){
-      chatOpen = !chatOpen;
-      try { localStorage.setItem('chatHere', chatOpen ? '1' : '0'); } catch (e) {}
-      chatDraw(); chatSync(); if (chatOpen) chatPoll();
-    };
-    $('#chatTv').onclick = function(){ chatTv = !chatTv; chatDraw(); chatPoll({ show: chatTv ? '1' : '0' }); };
-    chatSync(); chatPoll();
-  }
+  $('#pcTv').onclick = function(){ chatTv = !chatTv; chatDraw(); chatPoll({ show: chatTv ? '1' : '0' }); };
+  // Typing: posted to the site's chat as the account the TV is signed in with.
+  $('#pcForm').onsubmit = function(e){
+    e.preventDefault();
+    var box = $('#pcText'), text = box.value.trim(), b = $('#pcSend');
+    if (!text || b.disabled) return;
+    b.disabled = true;
+    api('/api/chat/send', { message: text }).then(function(r){
+      if (r.ok) { if (box.value.trim() === text) box.value = ''; $('#pcList').scrollTop = 1e6; chatPoll(); }
+      else toast(/wait/i.test(r.why) ? r.why : r.why === 'unavailable' ? 'Chat isn’t ready on the TV yet' : 'Fishtank didn’t accept that message');
+    }).catch(function(){ toast('Couldn’t reach the TV'); }).then(function(){ b.disabled = false; });
+  };
+  // While typing, the map steps aside and the chat fits above the keyboard.
+  (function(){
+    var p = $('#player'), vv = window.visualViewport;
+    function fit(){
+      var on = document.activeElement === $('#pcText');
+      p.classList.toggle('typing', on);
+      p.style.height = on && vv ? vv.height + 'px' : '';
+      p.style.bottom = on && vv ? 'auto' : '';
+      if (on) $('#pcList').scrollTop = 1e6;
+    }
+    $('#pcText').addEventListener('focus', fit);
+    $('#pcText').addEventListener('blur', function(){ setTimeout(fit, 150); });
+    if (vv) vv.addEventListener('resize', fit);
+  })();
+  $('#plRoomStop').onclick = function(){ cmd('stop'); if (playerOpen) history.back(); };
   // ---- Live (mde) --------------------------------------------------------
   var liveSig = '';
   var liveOpen = false, liveTimer = null, liveData = null, sched = null, schedTimer = null;

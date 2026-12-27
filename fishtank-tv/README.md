@@ -173,19 +173,17 @@ same reason.
   series in `NO_NEXT_UP` (Stand-Up, FILMS, The Vault and other collections).
   On fishtank it's the next episode in its season (`ftOrderSeasons` sorts
   the public episode list: by number with Extras after, else natural order).
-- Streams (fishtank): the top row of /episodes (`renderStreamsRow`), one card
-  per room that's on: live cameras from `/v1/live-streams`, or off-season the
-  site's replay of a past season from `/v1/archives/live`. A card opens its
-  room on the live page (`__ftvRemoteCamera`), and Back returns to that card
-  (`__ftv_room_from`/`__ftv_room_last` in sessionStorage). In a room
+- Fishtank opens on the site's homepage: the house's rooms (live cameras, or
+  off-season the replay of a past season). A button beside the logo goes to
+  Episodes, and there back to Streams (`renderPageSwitch`). In a room
   (`roomKey`), a press shows its name, day and time and a strip of the other
   rooms for 6s: Left/Right pick, Select switches, Up shows or hides chat,
   Down or Back puts it away. The site takes a first tap on a room as hover, so
   `clickRoomTile` taps again. The chat is the site's own, hidden at TV width
-  and shown by siteCss under `html.__ftv_chat` (kept in localStorage).
-- On launch the cursor starts on fishtank's Streams row, else the first
-  Continue watching card, or on fishtank's top-left episode. Fishtank opens on /episodes unless a listed
-  camera is online (`PhoneRemote.fishtankLive`), then on the live page.
+  and shown by siteCss under `html.__ftv_chat` (kept in localStorage). While
+  the homepage only shows pictures the overlay holder is let go (`roomGrid`).
+- On launch the cursor starts on the first Continue watching card (mde) or
+  the first room (fishtank).
 - Not signed in: the TV opens on "Sign in to …" with the phone QR; the phone
   page opens on an email/password form, POSTed (never in a URL) to
   /api/signin, and `__ftvSignIn` fills the site's own login form with it.
@@ -264,13 +262,17 @@ page.
   Spotlight (its "Featured" playlist) and the series list. Unlike
   `/v1/playlists/<id>`, that endpoint has `watched` flags.
 - The phone page shows the Season 2 replay's rooms as a house map
-  (`HOUSE_S2` in remote.html: our own plan, laid out after the show's map;
-  Attic, Confessional and Director weren't on it, so they sit beside the
-  house). Any other season, or live cameras, gets the plain list.
-- `/api/chat` (fishtank): the chat messages the TV's page holds
-  (`__ftvChatRead`, only the rows the site has drawn); `show=1`/`0` also shows
-  or hides the chat on the TV. The phone page polls it every 3s while its
-  chat is open.
+  (`HOUSE_S2` in remote.html: our own drawing after the show's map; Attic,
+  Confessional and Director weren't on it, so they're buttons only). Any other
+  season, or live cameras, gets the plain list. While a room is on
+  (`/api/status` has `room`), the player is the map with the chat under it.
+- `/api/chat` (fishtank): the last 120 chat messages, read from the props of
+  the site's own list (`__ftvChatRead`), and how many are online; `show=1`/`0`
+  also shows or hides the chat on the TV. Polled every 3s while a room's
+  player is open.
+- `/api/chat/send?message=`: types it into the site's chat box and presses its
+  Send (`__ftvChatSend`), then looks 2s later whether it's still in the list:
+  the site takes out what it turns down (`__ftvChatSent`).
 - `/api/series?tag=`: one series' episodes from `/v1/series/<tag>/videos`,
   newest first.
 - `/api/search?q=`: `/v1/search?query=`. Results carry a series id, not a

@@ -69,8 +69,6 @@ private val BLOCKED_URL_SUBSTRINGS = listOf(
     "googlesyndication.com",
     "adservice.google.com",
     "adnxs.com",
-    // site-specific: decorative chat emoji pack, not needed on a TV shell
-    "cdn.fishtank.live/emojis",
 )
 
 class MainActivity : Activity() {
@@ -192,12 +190,26 @@ class MainActivity : Activity() {
                 #__ftv_rooms .__ftv_room span { position: absolute; left: 6px; top: 4px; right: 4px; color: #fff; font-size: 11px; font-weight: 700; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
                 #__ftv_rooms .__ftv_room.__ftv_on { outline-color: #fff; opacity: 1; transform: scale(1.06); }
                 #__ftv_rooms .__ftv_room.__ftv_cur::after { content: 'Watching'; position: absolute; right: 5px; bottom: 4px; font-size: 9px; color: #fff; background: rgba(0,0,0,.65); padding: 1px 5px; border-radius: 3px; }
+                /* Streams <-> Episodes, beside the logo (renderPageSwitch). */
+                #__ftv_switch { position: absolute; left: 200px; top: 28px; z-index: 5; padding: 7px 16px; border: 2px solid #f0a07a; border-radius: 8px; background: linear-gradient(#df4e1e, #e8734f); color: #fff; font-size: 16px; font-weight: 700; line-height: 1.25; text-decoration: none; text-shadow: 1px 1px 1px rgba(0,0,0,.58); box-shadow: 2px 2px 0 rgba(0,0,0,.31); }
                 /* The site's chat, as a column beside an open room (Up shows
                    and hides it: html.__ftv_chat). Reading only: its input
                    needs a keyboard. */
                 html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) { display: flex !important; top: 0 !important; right: 0 !important; bottom: 0 !important; left: auto !important; width: 26vw !important; height: 100vh !important; max-height: none !important; margin: 0 !important; z-index: 2147483002 !important; border-radius: 0 !important; transform: none !important; translate: none !important; }
                 html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) > div { border-radius: 0 !important; padding: 8px !important; height: 100% !important; }
                 html.__ftv_chat:has(div.fixed.top-0 > button.group) #chat-input { display: none !important; }
+                /* ...plain on black: no panel around it, and of its header only how
+                   many are online. */
+                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) > div { background: #000 !important; box-shadow: none !important; border: 0 !important; }
+                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) > div > div.absolute { display: none !important; }
+                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) > div > div.flex > div:first-child { padding: 6px 4px 4px !important; }
+                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) > div > div.flex > div:first-child > div:last-child { display: none !important; }
+                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) > div > div.flex > div:first-child > div:first-child { display: flex !important; color: rgba(255,255,255,.7) !important; }
+                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) > div > div.flex > div:first-child > div:first-child > :not(.ml-auto) { display: none !important; }
+                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) > div > div.flex > div:first-child > div:first-child > .ml-auto { margin-left: 0 !important; }
+                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) div.bg-dark.text-light-text { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) div.bg-dark.text-light-text > div.absolute { display: none !important; }
+                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) div.flex-shrink-0:has(#chat-input) { display: none !important; }
                 html.__ftv_chat div.fixed.top-0:has(> button.group) { width: 74vw !important; }
                 html.__ftv_chat.__ftv_roominfo div.fixed.top-0:has(> div.absolute.bottom-0.right-0):not(:has(> button.group)) { width: 74vw !important; }
                 html.__ftv_chat #__ftv_rooms { right: 26vw; }
@@ -757,7 +769,7 @@ class MainActivity : Activity() {
 
         setContentView(root)
         hideSystemUi()
-        loadStartPage()
+        webView.loadUrl(homeUrl)
         askToSignIn()
 
         updateChecker = UpdateChecker(this)
@@ -1116,28 +1128,6 @@ class MainActivity : Activity() {
                 }
                 .show()
         }
-    }
-
-    /**
-     * The first page: mde's homepage; fishtank's Episodes page, or its
-     * homepage (the live cameras) while any camera is live. The check gets
-     * ~2.5s, then it's Episodes.
-     */
-    private fun loadStartPage() {
-        val remote = phoneRemote
-        if (!homeUrl.contains("fishtank") || remote == null) { webView.loadUrl(homeUrl); return }
-        var loaded = false
-        val go = { live: Boolean ->
-            if (!loaded && !isFinishing) {
-                loaded = true
-                webView.loadUrl(if (live) homeUrl else homeUrl.trimEnd('/') + "/episodes")
-            }
-        }
-        Thread {
-            val live = remote.fishtankLive() == true
-            runOnUiThread { go(live) }
-        }.start()
-        root.postDelayed({ go(false) }, 2_500)
     }
 
     /**

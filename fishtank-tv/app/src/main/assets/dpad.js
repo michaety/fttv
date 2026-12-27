@@ -233,7 +233,8 @@
       checkPlayerFrame();
       pauseHomeVideos();
       try { renderRecent(); } catch (e) {}
-      try { renderStreamsRow(); } catch (e) {}
+      try { renderPageSwitch(); } catch (e) {}
+      try { roomsHolder(); } catch (e) {}
       try { syncChat(); } catch (e) {}
       try { syncAccount(); } catch (e) {}
       try { renderPscRows(); } catch (e) {}
@@ -1053,11 +1054,11 @@
     return row;
   }
 
-  function buildFishtankRow(slot, list, title){
+  function buildFishtankRow(slot, list){
     var tpl = null, rows = slot.children;
     for (var i = 0; i < rows.length; i++) {
       var r = rows[i];
-      if (r.id === '__ftv_recent_row' || r.id === '__ftv_streams_row' || getComputedStyle(r).display === 'none') continue;
+      if (r.id === '__ftv_recent_row' || getComputedStyle(r).display === 'none') continue;
       var tabs = r.firstElementChild && r.firstElementChild.children;
       var card = r.querySelector('li a[href^="/episodes/"]');
       if (card && !/400px/.test(card.className) && tabs && tabs.length <= 2) { tpl = r; break; }
@@ -1067,7 +1068,7 @@
     row.style.order = '-1';
     var head = row.firstElementChild;
     var tab = head && head.firstElementChild;
-    if (tab) tab.textContent = title || 'Continue Watching';
+    if (tab) tab.textContent = 'Continue Watching';
     if (head) head.querySelectorAll('a').forEach(function(a){ a.remove(); });
     var li = row.querySelector('li');
     var ul = li.parentElement;
@@ -1095,8 +1096,7 @@
         leaves[0].style.lineHeight = '1.4';   // as on the site's cards; else g and y are cut off
       }
       for (var k = 1; k < leaves.length; k++) leaves[k].remove();
-      if (x.room) a.setAttribute('data-ftv-room', x.room);
-      else if (img) img.insertAdjacentElement('afterend', cardStrip(x));
+      if (img) img.insertAdjacentElement('afterend', cardStrip(x));
       ul.appendChild(c);
     });
     return row;
@@ -2527,7 +2527,16 @@
     var s = { path: location.pathname, video: video, title: '', series: '', thumb: '',
               playing: window.__ftvIsPlaying(), t: p.time || 0, dur: p.duration || 0,
               captions: window.__ftvCaptions ? window.__ftvCaptions('state') : 'none' };
-    if (video && isLive()) {
+    var rb = roomBox();
+    if (rb) {
+      // fishtank: a room of the house. It keeps the show's time, so there's
+      // no position to move in (and "No signal" is still that room).
+      s.video = true;
+      s.room = roomName();
+      s.title = s.room;
+      s.playing = true;
+      s.t = 0; s.dur = 0;
+    } else if (video && isLive()) {
       // Live: the channel and what's on, no position (the phone's bar
       // opens its Live page instead of the player)
       var li = JSON.parse(window.__ftvLiveInfo());
@@ -2607,79 +2616,39 @@
       roomReclicking = false;
     }, 450);
   }, true);
-  // fishtank's Episodes page: a "Streams" row on top, the rooms that are on
-  // right now (live cameras, or off-season the site's replay of a past
-  // season), each opening full screen on the live page. Built from the
-  // site's own row and cards, like Continue Watching.
-  var ftRooms = null, ftRoomsAt = 0, ftRoomsLoading = false, streamsSig = '', streamsSeenAt = 0, ftKeyAt = 0;
-  function loadFtRooms(){
-    if (ftRoomsLoading || (ftRooms && Date.now() - ftRoomsAt < 60000)) return;
-    ftRoomsLoading = true;
-    var api = 'https://api.fishtank.live/v1';
-    var get = function(p){ return fetch(api + p, { credentials: 'include' }).then(function(r){ return r.json(); }); };
-    get('/live-streams').catch(function(){ return {}; }).then(function(ls){
-      var st = ls.liveStreamStatus || {};
-      var live = (ls.liveStreams || []).filter(function(c){ return !c.hidden && st[c.id] === 'online'; })
-        .map(function(c){ return { name: c.name, thumb: '' }; });
-      if (live.length) return { label: 'Live', rooms: live };
-      return get('/archives/live').then(function(d){
-        var season = '';
-        var rooms = (d.cameras || []).filter(function(c){ return c.video; }).map(function(c){
-          var m = /^s(\d+)_/.exec(c.video.fileName || '');
-          if (m && !season) season = 'Season ' + (+m[1]);
-          var name = String(c.room || '').split('-').map(function(w){ return w.charAt(0).toUpperCase() + w.slice(1); }).join(' ');
-          var base = String(c.thumbnailBaseUrl || '');
-          return { name: name, thumb: base.indexOf('https://') === 0 ? base + Math.max(0, Math.floor((c.offsetSeconds || 0) / 5)) + '.jpg' : '' };
-        });
-        return { label: (season ? season + ' replay' : 'Replay') + (d.dayNumber ? ', day ' + d.dayNumber : ''), rooms: rooms };
-      });
-    }).then(function(r){ ftRooms = r; ftRoomsAt = Date.now(); scheduleInvalidate(); })
-      .catch(function(){})
-      .then(function(){ ftRoomsLoading = false; });
-  }
-  function renderStreamsRow(){
+  // fishtank's two pages: its homepage (the streams: the house's rooms) and
+  // Episodes. Each gets a button to the other, beside the logo.
+  function renderPageSwitch(){
     if (location.host.indexOf('mde.tv') >= 0) return;
-    var slot = (location.pathname === '/episodes' && !location.search) ? document.querySelector('div.flex.flex-col.gap-5.mb-5') : null;
-    var row = document.getElementById('__ftv_streams_row');
-    if (slot) { loadFtRooms(); if (!streamsSeenAt) streamsSeenAt = Date.now(); }
-    else streamsSeenAt = 0;
-    if (!slot || !ftRooms || !ftRooms.rooms.length) { if (row) row.remove(); streamsSig = ''; return; }
-    var sig = ftRooms.label + '|' + ftRooms.rooms.map(function(r){ return r.name; }).join(',');
-    if (row && row.parentElement === slot && sig === streamsSig) return;
-    var built = null;
-    try {
-      built = buildFishtankRow(slot, ftRooms.rooms.map(function(r){ return { path: '/', thumb: r.thumb, title: r.name, room: r.name }; }),
-        'Streams \u00B7 ' + ftRooms.label);
-    } catch (e) { built = null; }
-    if (!built) return;
-    if (row) row.remove();
-    streamsSig = sig;
-    built.id = '__ftv_streams_row';
-    built.style.order = '-2';
-    slot.insertBefore(built, slot.firstElementChild);
+    var p = location.pathname.replace(/\/+$/, '');
+    var to = p === '' ? '/episodes' : p === '/episodes' ? '/' : null;
+    var b = document.getElementById('__ftv_switch');
+    if (!to) { if (b) b.remove(); return; }
+    if (b && b.isConnected && b.getAttribute('href') === to) return;
+    if (b) b.remove();
+    b = document.createElement('a');
+    b.id = '__ftv_switch';
+    b.href = to;
+    b.textContent = to === '/' ? 'Streams' : 'Episodes';
+    b.addEventListener('click', function(e){
+      // The site's own router, so the page isn't loaded from scratch.
+      try { if (window.next && next.router && next.router.push) { next.router.push(to); e.preventDefault(); } } catch (err) {}
+      // The cursor starts on the new page's first room or episode once it's there.
+      var tries = 0, was = null;
+      (function start(){
+        if (location.pathname === to && (!cur || !document.contains(cur) || cur.id === '__ftv_switch')) {
+          dirty = true;
+          var first = to === '/' ? (roomTiles()[0] || {}).el : preferredStart(items());
+          // (settled: Episodes' rows move into order as they arrive)
+          if (first && first === was) { mark(first); return; }
+          was = first;
+        }
+        if (++tries < 40) setTimeout(start, 350);
+      })();
+    });
+    document.body.appendChild(b);
     dirty = true;
-    // The row arrives after the page has drawn: the cursor goes to it (to
-    // the room just left, coming back from one) unless a key has been
-    // pressed on this page already.
-    var last = null;
-    try { last = sessionStorage.getItem('__ftv_room_last'); sessionStorage.removeItem('__ftv_room_last'); } catch (e) {}
-    if (ftKeyAt < streamsSeenAt) {
-      var cards = [].slice.call(built.querySelectorAll('a[data-ftv-room]'));
-      var to = cards.filter(function(c){ return c.getAttribute('data-ftv-room') === last; })[0] || cards[0];
-      if (to) setTimeout(function(){
-        if (ftKeyAt < streamsSeenAt && document.contains(to)) { try { to.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (e) {} dirty = true; mark(to); }
-      }, 80);
-    }
   }
-  document.addEventListener('click', function(e){
-    var a = e.target && e.target.closest && e.target.closest('a[data-ftv-room]');
-    if (!a) return;
-    e.preventDefault();
-    e.stopPropagation();
-    // (Back from the room then returns here, not to the site's room grid)
-    try { sessionStorage.setItem('__ftv_room_from', '/episodes'); } catch (e2) {}
-    window.__ftvRemoteCamera(a.getAttribute('data-ftv-room'));
-  }, true);
   // A camera asked for while the live page was still loading (above).
   try {
     var pendingCam = sessionStorage.getItem('__ftv_cam');
@@ -2801,7 +2770,7 @@
       var lt = livePicture();
       if (lt && list.indexOf(lt) >= 0 && !isCovered(lt)) return lt;
     }
-    var rc = document.querySelector('#__ftv_streams_row a') || document.querySelector('#__ftv_recent_row a');
+    var rc = document.querySelector('#__ftv_recent_row a');
     if (!rc && location.host.indexOf('mde.tv') >= 0) {
       // Our Up next card goes in first, so the cursor starts on it rather
       // than on the site's first card (if it wasn't in the list yet, the
@@ -4291,22 +4260,74 @@
     return on;
   };
   // The chat's messages, for the phone remote's own chat view (JSON).
+  // From the site's own list (its React props), which holds the whole
+  // history; the page only draws the few that fit.
+  function chatList(){
+    var r = document.querySelector('div[data-react-window-index]');
+    var k = r && Object.keys(r).filter(function(x){ return x.indexOf('__reactFiber') === 0; })[0];
+    for (var f = k && r[k], i = 0; f && i < 12; f = f.return, i++) {
+      if (f.memoizedProps && Array.isArray(f.memoizedProps.chatMessages)) return f.memoizedProps.chatMessages;
+    }
+    return null;
+  }
   window.__ftvChatRead = function(){
-    var box = document.getElementById('chat-input');
-    var rows = document.querySelectorAll('div[data-react-window-index]');
-    var out = [];
-    [].forEach.call(rows, function(r){
-      var t = r.querySelector('.chat-message-text');
-      if (!t) return;
-      var u = r.querySelector('div.cursor-pointer.inline-flex.font-bold') || r.querySelector('.font-bold');
-      var ts = r.querySelector('.chat-message-timestamp'), av = r.querySelector('img');
-      out.push({ i: +r.getAttribute('data-react-window-index'), user: u ? u.textContent.trim() : '',
-        color: u && u.style.color ? u.style.color : '', text: t.textContent.trim(),
-        time: ts ? ts.textContent.trim() : '', avatar: av ? (av.currentSrc || av.src) : '' });
-    });
-    out.sort(function(a, b){ return a.i - b.i; });
-    return JSON.stringify({ available: !!box || out.length > 0, tv: chatOn(), room: roomName(), messages: out });
+    var box = document.getElementById('chat-input'), list = null, out = [];
+    try { list = chatList(); } catch (e) {}
+    if (list) {
+      out = list.slice(-120).map(function(m){
+        var u = m.user || {};
+        return { id: String(m.id || m.tempId || ''), user: String(u.displayName || ''), color: String(u.customUsernameColor || ''),
+                 text: String(m.message || ''), type: String(m.type || '') };
+      });
+    } else {
+      [].forEach.call(document.querySelectorAll('div[data-react-window-index]'), function(r){
+        var t = r.querySelector('.chat-message-text'), u = r.querySelector('.font-bold');
+        if (!t) return;
+        var user = u ? u.textContent.trim() : '', ts = r.querySelector('.chat-message-timestamp');
+        out.push({ id: user + '|' + (ts ? ts.textContent : '') + '|' + t.textContent, user: user,
+                   color: u && u.style.color ? u.style.color : '', text: t.textContent.trim(), type: '' });
+      });
+    }
+    var wrap = box && box.closest('div.fixed'), on = wrap && wrap.querySelector('.ml-auto [aria-label]');
+    return JSON.stringify({ available: !!box || out.length > 0, tv: chatOn(), room: roomName(), online: on ? on.getAttribute('aria-label') : '', messages: out });
   };
+  // A message typed on the phone, sent as the site itself would: put in its
+  // chat box (a Slate editor) and its own Send pressed. 'ok', or why not.
+  function reactProp(el, prefix){
+    var k = Object.keys(el).filter(function(x){ return x.indexOf(prefix) === 0; })[0];
+    return k ? el[k] : null;
+  }
+  window.__ftvChatSend = function(text){
+    var box = document.getElementById('chat-input'), tb = box && box.querySelector('[role="textbox"]'), ed = null;
+    for (var f = tb && reactProp(tb, '__reactFiber'), i = 0; f && i < 14 && !ed; f = f.return, i++) {
+      if (f.memoizedProps && f.memoizedProps.editor && f.memoizedProps.editor.apply) ed = f.memoizedProps.editor;
+    }
+    var send = box && [].filter.call(box.querySelectorAll('button'), function(b){
+      var p = reactProp(b, '__reactProps');
+      return p && /serializeChatInput/.test(String(p.onClick));
+    })[0];
+    if (!ed || !send || send.disabled) return 'unavailable';
+    try {
+      var kids = ed.children[0].children;
+      if (ed.children.length !== 1 || kids.length !== 1 || typeof kids[0].text !== 'string') return 'unavailable';
+      if (kids[0].text) ed.apply({ type: 'remove_text', path: [0, 0], offset: 0, text: kids[0].text });
+      ed.apply({ type: 'insert_text', path: [0, 0], offset: 0, text: text });
+    } catch (e) { return 'unavailable'; }
+    setTimeout(function(){ try { send.click(); } catch (e) {} }, 60);
+    return 'ok';
+  };
+  // A moment later: is it in the chat? One the site turns down is taken out
+  // again, and its box says why ("Slow down! Wait 5s...").
+  window.__ftvChatSent = function(text){
+    var list = null;
+    try { list = chatList(); } catch (e) {}
+    var since = Date.now() - 20000;
+    if (list && list.slice(-30).some(function(m){ return String(m.message || '').trim() === text && !(m.timestamp < since); })) return 'ok';
+    var box = document.getElementById('chat-input'), m = box && /(Slow down! )?(Please )?wait \d+s/i.exec(box.textContent);
+    return m ? m[0] : 'no';
+  };
+  // The phone's Stop, in a room: closes it.
+  window.__ftvRoomStop = function(){ if (!roomBox()) return false; hideRoomInfo(); return roomBack(); };
   // (put back each tick: the site rewrites <html>'s classes as it loads)
   function syncChat(){
     if (location.host.indexOf('mde.tv') >= 0) return;
@@ -4335,23 +4356,25 @@
     if (!roomBox()) return false;
     if (roomInfoOn) { hideRoomInfo(); return true; }
     document.documentElement.classList.remove('__ftv_roominfo');
-    // Opened from the Episodes page's Streams row: back to that page.
-    var from = null;
-    try { from = sessionStorage.getItem('__ftv_room_from'); sessionStorage.removeItem('__ftv_room_from'); } catch (e) {}
-    if (from === '/episodes') {
-      try { sessionStorage.setItem('__ftv_room_last', roomName()); } catch (e) {}
-      location.assign(from);
-      return true;
-    }
     // the site's own back arrow, in the panel beside the picture
     var b = [].filter.call(document.querySelectorAll('div.fixed.top-0 > button, div.fixed.top-0 > div > button'), function(x){
       return !x.querySelector('video') && x.querySelector('svg');
     })[0];
-    if (b) { b.click(); dirty = true; return true; }
+    if (b) {
+      // The cursor goes to the room just left.
+      var name = roomName(), tries = 0;
+      b.click();
+      dirty = true;
+      (function back(){
+        var t = !roomBox() && roomTiles().filter(function(x){ return x.name === name; })[0];
+        if (t) { dirty = true; mark(t.el); try { t.el.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
+        else if (++tries < 20) setTimeout(back, 100);
+      })();
+      return true;
+    }
     return false;
   }
   window.__ftvNavigate = function(dir, step){
-    ftKeyAt = Date.now();
     if (roomBox()) { roomKey(dir); return; }
     if (playingVideo() && isLive()) { liveKey(dir); return; }
     if (playingVideo()) {
@@ -4522,7 +4545,22 @@
   function playerPage(){
     var p = location.pathname;
     if (location.host.indexOf('mde.tv') >= 0) return isEpisodePath(p) || isLivePath() || p === '/random';
-    return p.replace(/\/+$/, '') !== '/episodes';
+    p = p.replace(/\/+$/, '');
+    return p !== '/episodes' && !(p === '' && roomGrid());
+  }
+  // fishtank's homepage showing just the rooms' pictures (off-season):
+  // nothing plays until one is opened, and clickRoomTile brings the holder
+  // back for that. With live cameras there are videos, and it stays.
+  function roomGrid(){
+    return location.host.indexOf('mde.tv') < 0 && location.pathname === '/' && !roomBox() &&
+      !!document.querySelector('.grid button.group img') &&
+      // (each tile has a preview video of its own, idle until hovered)
+      ![].some.call(document.querySelectorAll('.grid video'), function(v){ return !v.paused; });
+  }
+  var gridWas = false;
+  function roomsHolder(){
+    var g = roomGrid();
+    if (g !== gridWas) { gridWas = g; holderSync(); }
   }
   function pagePlaying(){
     var v = trackedVideo;
@@ -5099,6 +5137,8 @@
     }
     if (silentCur) { revealStart(); return; }    // first press just reveals it
     if (!cur) { window.__ftvReset(); return; }
+    var tile = roomGrid() && roomTiles().filter(function(x){ return x.el === cur; })[0];
+    if (tile) { clickRoomTile(cur, tile.name); return; }
     if (isSpotPick(cur)) { playSpotPick(cur); return; }
     if (spotWatchBtn(cur)) { playSpotlight(); return; }
     if (window.FtvApp && window.FtvApp.navSound) { try { window.FtvApp.navSound('select'); } catch (e) {} }

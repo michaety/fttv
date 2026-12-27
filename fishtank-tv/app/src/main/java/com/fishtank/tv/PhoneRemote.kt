@@ -378,6 +378,18 @@ class PhoneRemote(private val context: Context, private val host: Host) {
                 val r = evalOnMain("window.__ftvChatRead ? window.__ftvChatRead() : null")?.let { unquote(it) }
                 json(try { JSONObject(r ?: "") } catch (e: Exception) { JSONObject().put("available", false).put("messages", JSONArray()) })
             }
+            "/api/chat/send" -> {
+                val msg = q["message"].orEmpty().trim().replace(Regex("\\s+"), " ")
+                if (!fishtank || msg.isEmpty() || msg.length > 200) return Triple("400 Bad Request", "text/plain", "bad message")
+                val quoted = JSONObject.quote(msg)
+                var r = evalOnMain("window.__ftvChatSend ? window.__ftvChatSend($quoted) : 'unavailable'")?.let { unquote(it) } ?: "unavailable"
+                if (r == "ok") {
+                    // Long enough for the site to have turned it down.
+                    Thread.sleep(2_000)
+                    r = evalOnMain("window.__ftvChatSent($quoted)")?.let { unquote(it) } ?: "no"
+                }
+                json(JSONObject().put("ok", r == "ok").put("why", r))
+            }
             "/api/cmd" -> {
                 val code = when (q["c"]) {
                     "toggle" -> "window.__ftvTogglePlay && window.__ftvTogglePlay()"
@@ -385,7 +397,7 @@ class PhoneRemote(private val context: Context, private val host: Host) {
                     "seekto" -> q["v"]?.toDoubleOrNull()?.let { "window.__ftvRemoteSeekTo && window.__ftvRemoteSeekTo($it)" }
                     "restart" -> "window.__ftvRemoteSeekTo && window.__ftvRemoteSeekTo(0)"
                     "captions" -> "window.__ftvCaptions && window.__ftvCaptions('toggle')"
-                    "stop" -> { main.post { host.leave() }; return json(JSONObject().put("ok", true)) }
+                    "stop" -> { if (evalOnMain("!!(window.__ftvRoomStop && window.__ftvRoomStop())") != "true") main.post { host.leave() }; return json(JSONObject().put("ok", true)) }
                     else -> null
                 } ?: return Triple("400 Bad Request", "text/plain", "bad command")
                 evalOnMain(code)
@@ -521,16 +533,6 @@ class PhoneRemote(private val context: Context, private val host: Host) {
         val game = pscGame(video.optString("title")) ?: return name to emptyList()
         return game to ordered.filter { pscGame(it.optString("title")) == game }
             .sortedWith(compareBy<JSONObject> { pscEp(it.optString("title")) }.thenBy { it.optInt("episode") })
-    }
-
-    /** fishtank: whether any camera is live right now (null: couldn't tell). Off the main thread. */
-    fun fishtankLive(): Boolean? {
-        val streams = ftApi("/live-streams") ?: return null
-        val status = streams.optJSONObject("liveStreamStatus") ?: return null
-        // Only the listed cameras: off-season an unlisted "grid" stream still shows as online.
-        val list = streams.optJSONArray("liveStreams") ?: return false
-        return (0 until list.length()).mapNotNull { list.optJSONObject(it) }
-            .any { !it.optBoolean("hidden") && status.optString(it.optString("id")) == "online" }
     }
 
     /** fishtank: live cameras (online first), then episodes by collection. */

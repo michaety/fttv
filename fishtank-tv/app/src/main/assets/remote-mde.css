@@ -606,3 +606,5 @@ body.live-open #now { display: none !important; }
 .lvd-btns button { flex: 1; height: 46px; border: 1px solid var(--gray); border-radius: 4px; background: var(--button); box-shadow: var(--shadow);
   color: #fff; font: 18px var(--cond); text-transform: uppercase; text-shadow: var(--shadow); }
 .lvd-btns button.go { border-color: var(--accent); color: var(--accent); }
+/* (fishtank only: a room of the house in the player) */
+.pl-rooms, .pl-chat, #plRoomStop { display: none; }

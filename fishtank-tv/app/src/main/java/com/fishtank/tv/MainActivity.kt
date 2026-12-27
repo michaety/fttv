@@ -201,7 +201,7 @@ class MainActivity : Activity() {
                 html.__ftv_chat div.fixed.top-0:has(> button.group) { width: 74vw !important; }
                 html.__ftv_chat.__ftv_roominfo div.fixed.top-0:has(> div.absolute.bottom-0.right-0):not(:has(> button.group)) { width: 74vw !important; }
                 html.__ftv_chat #__ftv_rooms { right: 26vw; }
-                /* (see __ftvChat: a second, tiny resize) */
+                /* (see nudgeVideo: a second, tiny resize) */
                 html.__ftv_nudge div.fixed.top-0:has(> button.group) { width: calc(100vw - 2px) !important; }
                 html.__ftv_chat.__ftv_nudge div.fixed.top-0:has(> button.group) { width: calc(74vw - 2px) !important; }
                 /* "Get Fishbucks" purchase CTA (top-right) */
@@ -338,6 +338,8 @@ class MainActivity : Activity() {
                 html.__ftv_livefs main [class*="_top"] > [class*="_info"],   /* (not the box itself: it's "_top _infoHidden" with the info hidden) */
                 html.__ftv_livefs [class*="_topBar"],
                 html.__ftv_livefs [class*="_screen"] .media-skin > :not(video) { visibility: hidden !important; }
+                /* (see nudgeVideo in dpad.js) */
+                html.__ftv_nudge [class*="_screen"] video { max-width: calc(100% - 2px) !important; }
                 /* ...except the content warning some programmes open with,
                    over the full-screen picture (and the static) */
                 html.__ftv_livefs div[class*="_modal"] { z-index: 2147483400 !important; }

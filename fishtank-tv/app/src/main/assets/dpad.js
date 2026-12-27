@@ -3324,10 +3324,21 @@
     if (v.paused) { try { var p = v.play(); if (p && p.catch) p.catch(function(){}); } catch (e) {} }
     maybeAutoFullscreen(v);
   }
+  // The first time a playing video changes size, Fire OS can move it to its
+  // new place without shrinking it (cropped); a second, tiny change of size
+  // (siteCss html.__ftv_nudge) puts it right.
+  var nudgeTimers = [];
+  function nudgeVideo(){
+    nudgeTimers.forEach(clearTimeout);
+    nudgeTimers = [1200, 2400].map(function(ms, i){
+      return setTimeout(function(){ document.documentElement.classList.toggle('__ftv_nudge', i === 0); }, ms);
+    });
+  }
   function liveBack(){
     if (!isLive() || liveWindowed || !fullscreenEl) return false;
     liveWindowed = true;
     undoFullscreen();
+    nudgeVideo();
     dirty = true;
     var back = liveFrom && document.contains(liveFrom) ? liveFrom : document.querySelector('[class*="_screen"] .media-skin');
     liveFrom = null;
@@ -4276,12 +4287,7 @@
     var on = what === 'toggle' ? !chatOn() : what === 'on';
     document.documentElement.classList.toggle('__ftv_chat', on);
     try { localStorage.setItem('__ftv_chat', on ? '1' : '0'); } catch (e) {}
-    // The first time a playing room changes size, Fire OS can move the video
-    // to its new place without shrinking it (cropped); a second change of
-    // size puts it right.
-    [1200, 2400].forEach(function(ms, i){
-      setTimeout(function(){ document.documentElement.classList.toggle('__ftv_nudge', i === 0); }, ms);
-    });
+    nudgeVideo();
     return on;
   };
   // The chat's messages, for the phone remote's own chat view (JSON).

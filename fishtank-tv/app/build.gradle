@@ -11,8 +11,8 @@ android {
         applicationId "com.fishtank.tv"
         minSdk 22
         targetSdk 34
-        versionCode 34
-        versionName "2.0.12"
+        versionCode 35
+        versionName "2.0.13"
     }
 
     flavorDimensions = ["site"]

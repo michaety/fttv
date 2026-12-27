@@ -203,12 +203,28 @@ same reason.
 BTS videos are hidden there and copied into the BTS tab, and the "Digest" tab
 is labelled "Season 4 Digest" (all in `siteCleanupJs`).
 
+**Startup.** What made the first load slow, measured on the Stick 4K Max
+(cold start, fishtank / mde; one run before, 2-3 after): first paint 3.3s / 2.6s
+-> 1.0-1.7s / 1.15s, blocking work 6.6s / 4.8s -> 1.4-3.2s / 2.0s.
+- `PageCache` (ThumbCache.kt) serves the homepage's HTML from disk and fetches
+  a fresh copy 20s later for next time. Both are static public pages. If a copy
+  names a script the site no longer has, it's dropped and the page reloaded.
+- The overlay holder isn't made at startup unless a video is about to play
+  (`needsHolder`). fishtank's homepage counts as video until dpad.js has seen
+  the off-season grid once (`setHomeRooms`, remembered).
+- **Never use `:has()` in fishtank's siteCss.** ~50 rules with it made every
+  element the site added cost 26ms of style work instead of 0.2ms. `ftMarks()`
+  in dpad.js marks the elements with `data-ftv-*` instead.
+- The "TV static" on rooms with no picture is frozen in the grid: it kept the
+  app at ~38% of a core with nothing happening (now ~5%).
+
 **fishtank thumbnails.** Bunny serves every episode thumbnail at 1920x1080
 and ignores `?width`. Reading and decoding ~60 of them took ~1.3-2s each on the
 Firestick, even from cache. `ThumbCache.kt` intercepts `<id>/thumbnail.jpg`,
-shrinks it to 480px wide once (Bunny wants fishtank's Referer, so the page's
+(and the site's API's `/v1/videos/<id>/thumbnail`, where the cards
+get them since late 2026) shrinks it to 480px wide once (Bunny wants fishtank's Referer, so the page's
 request headers are passed along), and serves the small copy after that. Copies
-expire after a week. The Bunny player iframe's own requests aren't touched.
+over a week old are still used, and renewed in the background. The Bunny player iframe's own requests aren't touched.
 
 **Phone remote (both apps).** Menu -> "Link your phone" shows a QR code
 for `http://<tv-ip>:8765/?k=<key>`. `PhoneRemote.kt` serves `remote.html` and a

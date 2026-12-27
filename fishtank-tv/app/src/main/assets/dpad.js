@@ -223,6 +223,7 @@
       // The player's gone (left the episode in-page: the page isn't reloaded
       // any more, so the controls would otherwise stay up over the next page).
       if (trackedVideo && !document.contains(trackedVideo)) { trackedVideo = null; leftPlayer(); }
+      try { ftMarks(); } catch (e) {}   // (a class changed, nothing added)
       if (window.__ftvSiteCleanup) {
         try { window.__ftvSiteCleanup(); } catch (e) {}
       }
@@ -250,7 +251,41 @@
   // So are mutations inside the selected item: mde swaps a card's thumbnail
   // when it takes focus, which made every key press rebuild the list.
   var IGNORE = __FTV_IGNORE_MUTATIONS__;
+  // fishtank: marks the elements siteCss is about, so it needs no :has()
+  // (see there). As attributes, which React leaves alone; straight from the
+  // observer, so before the change is painted.
+  var FT = location.host.indexOf('fishtank') >= 0, ftMarked = {};
+  function ftMark(name, list){
+    var was = ftMarked[name] || [];
+    if (was.length === list.length && list.every(function(e, i){ return e === was[i]; })) return;
+    was.forEach(function(e){ if (list.indexOf(e) < 0) e.removeAttribute(name); });
+    list.forEach(function(e){ e.setAttribute(name, ''); });
+    ftMarked[name] = list;
+  }
+  function ftMarks(){
+    if (!FT) return;
+    var q = function(s){ return [].slice.call(document.querySelectorAll(s)); };
+    var uniq = function(l){ return l.filter(function(e, i){ return e && l.indexOf(e) === i; }); };
+    var up = function(e){ return e.parentElement; };
+    var rooms = uniq(q('div.fixed.top-0 > button.group').map(up));
+    ftMark('data-ftv-room', rooms);
+    ftMark('data-ftv-side', uniq(q('div.fixed.top-0 > div.absolute.bottom-0.right-0').map(up)).filter(function(e){ return rooms.indexOf(e) < 0; }));
+    var h = document.documentElement.classList;
+    if (h.contains('__ftv_room') !== !!rooms.length) h.toggle('__ftv_room', !!rooms.length);
+    var ci = document.getElementById('chat-input'), chat = [], inner = [];
+    for (var e = ci && ci.parentElement; e; e = e.parentElement) {
+      if (e.matches('div.fixed.bottom-0.right-0.flex')) chat.push(e);
+      if (e.matches('div.flex-shrink-0')) inner.push(e);
+    }
+    ftMark('data-ftv-chat', chat);
+    ftMark('data-ftv-chatin', inner);
+    ftMark('data-ftv-eps', q('div.flex.flex-col.gap-5.mb-5').filter(function(e){ return e.querySelector('a[href^="/episodes/"]'); }));
+    ftMark('data-ftv-ticker', uniq(q('ul > li.ticker-item').map(up)));
+    ftMark('data-ftv-google', uniq(q('div > button img[src*="/icons/google"]').map(function(i){ return i.closest('button').parentElement; })));
+  }
+  try { ftMarks(); } catch (e) {}
   new MutationObserver(function(records){
+    if (FT) { try { ftMarks(); } catch (e) {} }
     for (var i = 0; i < records.length; i++) {
       var t = records[i].target;
       if (cur && cur !== t && cur.contains(t)) continue;
@@ -2648,6 +2683,8 @@
     });
     document.body.appendChild(b);
     dirty = true;
+    // The other page fetched ahead, once this one has settled.
+    setTimeout(function(){ try { if (b.isConnected) next.router.prefetch(to); } catch (e) {} }, 4000);
   }
   // A camera asked for while the live page was still loading (above).
   try {
@@ -4598,7 +4635,22 @@
     var p = location.pathname;
     if (location.host.indexOf('mde.tv') >= 0) return isEpisodePath(p) || isLivePath() || p === '/random';
     p = p.replace(/\/+$/, '');
-    return p !== '/episodes' && !(p === '' && roomGrid());
+    return p !== '/episodes' && !(p === '' && (roomGrid() || gridComing()));
+  }
+  // Still loading, and it was the grid of pictures last time: taken to be
+  // that again, so the holder's decoder isn't running all through startup.
+  // If it turns out to be live cameras (a video going before there was any
+  // grid), it's remembered and loaded again with the holder in place, as a
+  // video that starts without it can play black.
+  var gridSeen = false, gridGuess = false;
+  try { gridGuess = FT && !!(window.FtvApp && window.FtvApp.homeRooms && window.FtvApp.homeRooms()); } catch (e) {}
+  function gridComing(){
+    if (!gridGuess || gridSeen || roomBox()) return false;
+    if (![].some.call(document.querySelectorAll('video'), function(v){ return !v.paused; })) return true;
+    gridGuess = false;
+    try { window.FtvApp.setHomeRooms(false, true); } catch (e) {}
+    location.reload();
+    return false;
   }
   // fishtank's homepage showing just the rooms' pictures (off-season):
   // nothing plays until one is opened, and clickRoomTile brings the holder
@@ -4612,7 +4664,13 @@
   var gridWas = false;
   function roomsHolder(){
     var g = roomGrid();
-    if (g !== gridWas) { gridWas = g; holderSync(); }
+    if (!g && !gridSeen && location.pathname === '/') gridComing();
+    if (g !== gridWas) {
+      gridWas = g;
+      if (g) gridSeen = true;
+      try { if (FT) window.FtvApp.setHomeRooms(g, g); } catch (e) {}
+      holderSync();
+    }
   }
   function pagePlaying(){
     var v = trackedVideo;

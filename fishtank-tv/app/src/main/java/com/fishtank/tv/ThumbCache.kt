@@ -1,7 +1,11 @@
 package com.fishtank.tv
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -9,6 +13,9 @@ import java.io.File
 import java.io.FileInputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Small copies of fishtank's episode thumbnails.
@@ -22,10 +29,13 @@ import java.net.URL
  *
  * Only `<id>/thumbnail.jpg` on Bunny's CDN, and not inside the Bunny player
  * iframe, whose poster is shown full screen. Copies older than a week are
- * fetched again in case the episode's thumbnail changed.
+ * fetched again, in the background, in case the episode's thumbnail changed.
  */
 class ThumbCache(cacheRoot: File) {
     private val dir = File(cacheRoot, "thumbs").apply { mkdirs() }
+    /** One at a time, and not while the page is still loading. */
+    private val renewer = Executors.newSingleThreadScheduledExecutor()
+    private val renewing: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     fun intercept(request: WebResourceRequest): WebResourceResponse? {
         val url = request.url
@@ -35,6 +45,12 @@ class ThumbCache(cacheRoot: File) {
         if (url.host == "cdn.fishtank.live") {
             val f = Regex("^/episodes/([0-9a-f-]{36}-\\d{10,16})\\.jpg$").find(url.path ?: "")?.groupValues?.get(1) ?: return null
             return serve(File(dir, "cdn-$f.jpg"), url.toString(), request.requestHeaders)
+        }
+        // Since late 2026 the cards take theirs from the site's API instead:
+        // the same full-size frame, a slower server, kept for 5 minutes only.
+        if (url.host == "api.fishtank.live") {
+            val id = Regex("^/v1/videos/([0-9a-f-]{36})/thumbnail$").find(url.path ?: "")?.groupValues?.get(1) ?: return null
+            return serve(File(dir, "$id.jpg"), url.toString(), request.requestHeaders)
         }
         if (url.host?.endsWith(".b-cdn.net") != true) return null
         // Also the bare `<id>/thumbnail` the site's cards ask for first: Bunny
@@ -50,11 +66,17 @@ class ThumbCache(cacheRoot: File) {
             "https://${url.host}/$id/$name.jpg", request.requestHeaders)
     }
 
-    /** [file], made from [source] first if it's missing or a week old; null leaves it to the WebView. */
+    /** [file], made from [source] first if it's missing; null leaves it to the
+     *  WebView. One that's a week old is still used, and made again after. */
     private fun serve(file: File, source: String, headers: Map<String, String>): WebResourceResponse? = try {
-        if (!file.exists() || System.currentTimeMillis() - file.lastModified() > MAX_AGE_MS) {
+        if (!file.exists()) {
             if (!shrink(source, headers, file)) null else open(file)
-        } else open(file)
+        } else {
+            if (System.currentTimeMillis() - file.lastModified() > MAX_AGE_MS && renewing.add(file.name)) renewer.schedule({
+                try { shrink(source, headers, file) } catch (e: Exception) { Log.w(TAG, "renewing ${file.name}: $e") } finally { renewing.remove(file.name) }
+            }, 15, TimeUnit.SECONDS)
+            open(file)
+        }
     } catch (e: Exception) {
         Log.w(TAG, "thumbnail ${file.name}: $e")
         null
@@ -85,7 +107,7 @@ class ThumbCache(cacheRoot: File) {
             val tmp = File(out.path + ".tmp")
             tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 82, it) }
             bmp.recycle()
-            return tmp.renameTo(out)
+            return tmp.renameTo(out)   // (a copy being read just now is unaffected)
         } finally {
             conn.disconnect()
         }
@@ -162,5 +184,75 @@ class ListCache(cacheRoot: File) {
     companion object {
         /** A copy younger than this is used as is, without fetching again. */
         private const val FRESH_MS = 5L * 60 * 1000
+    }
+}
+
+/**
+ * The site's homepage document, kept on disk.
+ *
+ * Both sites' homepages are built once and the same for everyone (what's
+ * yours is fetched by its scripts), but getting it took 0.6-1.7s at every
+ * launch before anything else could start. The last copy is used straight
+ * away, and a fresh one fetched once the page has settled, for next time.
+ *
+ * After the site is updated a copy can name scripts that are gone: drop()
+ * (MainActivity's onReceivedHttpError) then goes back to the real page.
+ */
+class PageCache(private val context: Context, cacheRoot: File, private val home: String) {
+    private val file = File(cacheRoot, "home.html")
+    private val main = Handler(Looper.getMainLooper())
+    @Volatile private var served = false
+    @Volatile private var refreshing = false
+
+    fun intercept(request: WebResourceRequest): WebResourceResponse? {
+        if (!request.isForMainFrame || request.method != "GET" || request.url.toString() != home) return null
+        refreshLater(request.requestHeaders)
+        // (offline, the app's own "couldn't reach the site" should show)
+        if (!file.exists() || System.currentTimeMillis() - file.lastModified() > MAX_AGE_MS || !online()) { served = false; return null }
+        return try {
+            val r = WebResourceResponse("text/html", "utf-8", 200, "OK", mapOf("Cache-Control" to "no-cache"), FileInputStream(file))
+            served = true
+            r
+        } catch (e: Exception) { null }
+    }
+
+    /** Forgets the copy; true if the page on screen came from it. */
+    fun drop(): Boolean {
+        if (!served) return false
+        served = false
+        file.delete()
+        return true
+    }
+
+    private fun online(): Boolean = try {
+        (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).activeNetwork != null
+    } catch (e: Exception) { true }
+
+    private fun refreshLater(headers: Map<String, String>) {
+        if (refreshing) return
+        refreshing = true
+        main.postDelayed({ Thread { try { refresh(headers) } catch (e: Exception) { Log.w("PageCache", "refresh: $e") } finally { refreshing = false } }.start() }, 20_000)
+    }
+
+    private fun refresh(headers: Map<String, String>) {
+        val conn = URL(home).openConnection() as HttpURLConnection
+        conn.connectTimeout = 10_000
+        conn.readTimeout = 20_000
+        conn.instanceFollowRedirects = false
+        headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.let { conn.setRequestProperty("User-Agent", it.value) }
+        try {
+            // Only the real, public page (asked for without the login).
+            if (conn.responseCode != 200 || conn.contentType?.contains("text/html") != true || conn.getHeaderField("Set-Cookie") != null) return
+            val body = conn.inputStream.use { it.readBytes() }
+            val text = String(body, Charsets.UTF_8)
+            if (!text.contains("/_next/static/") || !text.contains("</html>")) return
+            val tmp = File(file.path + ".tmp")
+            tmp.writeBytes(body)
+            tmp.renameTo(file)
+        } finally { conn.disconnect() }
+    }
+
+    companion object {
+        private const val MAX_AGE_MS = 3L * 24 * 60 * 60 * 1000
     }
 }

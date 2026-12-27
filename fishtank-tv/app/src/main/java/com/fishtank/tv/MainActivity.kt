@@ -86,6 +86,11 @@ class MainActivity : Activity() {
                 "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 
 
+        /** Gives the overlay holder's video its clip and starts it. */
+        private val ARM_JS by lazy {
+            "(function(){var v=document.querySelector('video');if(v){v.src='data:video/mp4;base64,$OVERLAY_HOLDER_MP4';var p=v.play();if(p&&p.catch)p.catch(function(){});}})()"
+        }
+
         /** Second BACK on the homepage within this window exits the app. */
         private const val EXIT_CONFIRM_MS = 2000L
 
@@ -120,6 +125,7 @@ class MainActivity : Activity() {
     private lateinit var homeUrl: String
     private val thumbCache by lazy { ThumbCache(cacheDir) }
     private val listCache by lazy { ListCache(cacheDir) }
+    private val pageCache by lazy { PageCache(this, cacheDir, homeUrl) }
     /** Browse and control from a phone (see PhoneRemote). */
     private var phoneRemote: PhoneRemote? = null
     /** The QR code dialog while it's showing; closed once a phone connects. */
@@ -162,26 +168,36 @@ class MainActivity : Activity() {
         if (url == null) return ""
         return when {
             url.contains("fishtank.live") -> """
+                /* No :has() in here: with these ~50 rules using it, every
+                   element the site added cost the Stick 26ms of style work
+                   instead of 1 (the whole page searched again each time).
+                   dpad.js ftMarks() puts data-ftv-* on the few elements
+                   they're about, and __ftv_room on <html> with a room open.
+                   (Repeated in the selectors only for weight, to win over
+                   the site's rules and the ones below.) */
+                /* the "TV static" on rooms without a picture: six at once,
+                   redrawing the screen for as long as the page was up */
+                .grid button.group div[class*="animat"] { animation: none !important; }
                 /* An opened room of the off-season replay (the homepage's
                    room grid): the whole screen, not the site's half-height
                    panel beside its chat. */
-                div.fixed.top-0:has(> button.group) { top: 0 !important; left: 0 !important; width: 100vw !important; height: 100vh !important; max-height: none !important; z-index: 2147483000 !important; border-radius: 0 !important; background: #000 !important; }
-                div.fixed.top-0:has(> button.group) > button { --ftv-zoom: 1; scale: none !important; transform: none !important; }
+                div[data-ftv-room][data-ftv-room][data-ftv-room] { top: 0 !important; left: 0 !important; width: 100vw !important; height: 100vh !important; max-height: none !important; z-index: 2147483000 !important; border-radius: 0 !important; background: #000 !important; }
+                div[data-ftv-room][data-ftv-room][data-ftv-room] > button { --ftv-zoom: 1; scale: none !important; transform: none !important; }
                 /* (nor the cursor's highlight, left on whatever is under it) */
-                html:has(div.fixed.top-0 > button.group) #__ftv_veil { display: none !important; }
+                html.__ftv_room.__ftv_room.__ftv_room #__ftv_veil { display: none !important; }
                 /* ...with nothing over the picture: the room's name, and the
                    day and time (in the site's panel beside it), only while
                    html.__ftv_roominfo is set -- a few seconds after a button
                    press (dpad.js roomInfo). */
-                div.fixed.top-0:has(> button.group) div.absolute.left-0[class*="z-[3]"] { opacity: 0 !important; transition: opacity .25s !important; }
-                html.__ftv_roominfo div.fixed.top-0:has(> button.group) div.absolute.left-0[class*="z-[3]"] { opacity: 1 !important; }
-                html.__ftv_roominfo div.fixed.top-0:has(> div.absolute.bottom-0.right-0):not(:has(> button.group)) { top: 0 !important; left: 0 !important; width: 100vw !important; height: 100vh !important; z-index: 2147483001 !important; background: transparent !important; box-shadow: none !important; pointer-events: none !important; }
-                html.__ftv_roominfo div.fixed.top-0:has(> div.absolute.bottom-0.right-0):not(:has(> button.group)) > :not(div.absolute.bottom-0.right-0) { visibility: hidden !important; }
+                div[data-ftv-room][data-ftv-room][data-ftv-room] div.absolute.left-0[class*="z-[3]"] { opacity: 0 !important; transition: opacity .25s !important; }
+                html.__ftv_roominfo div[data-ftv-room][data-ftv-room][data-ftv-room] div.absolute.left-0[class*="z-[3]"] { opacity: 1 !important; }
+                html.__ftv_roominfo div[data-ftv-side][data-ftv-side][data-ftv-side][data-ftv-side][data-ftv-side][data-ftv-side] { top: 0 !important; left: 0 !important; width: 100vw !important; height: 100vh !important; z-index: 2147483001 !important; background: transparent !important; box-shadow: none !important; pointer-events: none !important; }
+                html.__ftv_roominfo div[data-ftv-side][data-ftv-side][data-ftv-side][data-ftv-side][data-ftv-side][data-ftv-side] > :not(div.absolute.bottom-0.right-0) { visibility: hidden !important; }
                 /* ...and the other rooms, a strip along the bottom (dpad.js
                    renderRoomStrip); the day and time sit above it. */
-                html.__ftv_roominfo div.fixed.top-0:has(> div.absolute.bottom-0.right-0):not(:has(> button.group)) > div.absolute.bottom-0.right-0 { bottom: 122px !important; }
+                html.__ftv_roominfo div[data-ftv-side][data-ftv-side][data-ftv-side][data-ftv-side][data-ftv-side][data-ftv-side] > div.absolute.bottom-0.right-0 { bottom: 122px !important; }
                 #__ftv_rooms { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 2147483003; padding: 26px 18px 14px; background: linear-gradient(transparent, rgba(0,0,0,.88) 45%); }
-                html.__ftv_roominfo:has(div.fixed.top-0 > button.group) #__ftv_rooms { display: block; }
+                html.__ftv_roominfo.__ftv_room.__ftv_room.__ftv_room #__ftv_rooms { display: block; }
                 /* The camera's name while Up/Down change it: the site's orange tab. */
                 #__ftv_roomtag { position: fixed; left: 28px; top: 0; z-index: 2147483003; padding: 12px 18px 9px; border: 2px solid #f0a07a; border-top: 0; border-radius: 0 0 8px 8px; background: linear-gradient(#df4e1e, #e8734f); color: #fff; font-size: 20px; font-weight: 700; line-height: 1.2; text-shadow: 1px 1px 1px rgba(0,0,0,.58); box-shadow: 2px 2px 0 rgba(0,0,0,.31); translate: 0 -110%; transition: translate .25s cubic-bezier(.5, 0, .9, .4); }
                 #__ftv_roomtag.__ftv_on { translate: 0 0; transition: translate .5s var(--ease-spring, ease-out); }
@@ -198,28 +214,28 @@ class MainActivity : Activity() {
                 /* The site's chat, as a column beside an open room (Up shows
                    and hides it: html.__ftv_chat). Reading only: its input
                    needs a keyboard. */
-                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) { display: flex !important; top: 0 !important; right: 0 !important; bottom: 0 !important; left: auto !important; width: 26vw !important; height: 100vh !important; max-height: none !important; margin: 0 !important; z-index: 2147483002 !important; border-radius: 0 !important; transform: none !important; translate: 101% 0 !important; transition: translate .28s cubic-bezier(.5, 0, .9, .4) !important; will-change: translate !important; }
-                html.__ftv_chat_in:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) { translate: 0 0 !important; transition: translate .55s var(--ease-spring, cubic-bezier(.3, 1.3, .6, 1)) !important; }
-                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) > div { border-radius: 0 !important; padding: 8px !important; height: 100% !important; }
-                html.__ftv_chat:has(div.fixed.top-0 > button.group) #chat-input { display: none !important; }
+                html.__ftv_chat.__ftv_room.__ftv_room.__ftv_room div[data-ftv-chat][data-ftv-chat][data-ftv-chat][data-ftv-chat][data-ftv-chat] { display: flex !important; top: 0 !important; right: 0 !important; bottom: 0 !important; left: auto !important; width: 26vw !important; height: 100vh !important; max-height: none !important; margin: 0 !important; z-index: 2147483002 !important; border-radius: 0 !important; transform: none !important; translate: 101% 0 !important; transition: translate .28s cubic-bezier(.5, 0, .9, .4) !important; will-change: translate !important; }
+                html.__ftv_chat_in.__ftv_room.__ftv_room.__ftv_room div[data-ftv-chat][data-ftv-chat][data-ftv-chat][data-ftv-chat][data-ftv-chat] { translate: 0 0 !important; transition: translate .55s var(--ease-spring, cubic-bezier(.3, 1.3, .6, 1)) !important; }
+                html.__ftv_chat.__ftv_room.__ftv_room.__ftv_room div[data-ftv-chat][data-ftv-chat][data-ftv-chat][data-ftv-chat][data-ftv-chat] > div { border-radius: 0 !important; padding: 8px !important; height: 100% !important; }
+                html.__ftv_chat.__ftv_room.__ftv_room.__ftv_room #chat-input { display: none !important; }
                 /* ...plain on black: no panel around it, and of its header only how
                    many are online. */
-                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) > div { background: #000 !important; box-shadow: 5vw 0 0 #000 !important; border: 0 !important; }
-                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) > div > div.absolute { display: none !important; }
-                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) > div > div.flex > div:first-child { padding: 6px 4px 4px !important; }
-                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) > div > div.flex > div:first-child > div:last-child { display: none !important; }
-                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) > div > div.flex > div:first-child > div:first-child { display: flex !important; color: rgba(255,255,255,.7) !important; }
-                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) > div > div.flex > div:first-child > div:first-child > :not(.ml-auto) { display: none !important; }
-                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) > div > div.flex > div:first-child > div:first-child > .ml-auto { margin-left: 0 !important; }
-                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) div.bg-dark.text-light-text { background: transparent !important; border: 0 !important; box-shadow: none !important; }
-                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) div.bg-dark.text-light-text > div.absolute { display: none !important; }
-                html.__ftv_chat:has(div.fixed.top-0 > button.group) div.fixed.bottom-0.right-0.flex:has(#chat-input) div.flex-shrink-0:has(#chat-input) { display: none !important; }
-                html.__ftv_chat_pic div.fixed.top-0:has(> button.group) { width: 74vw !important; }
-                html.__ftv_chat_pic.__ftv_roominfo div.fixed.top-0:has(> div.absolute.bottom-0.right-0):not(:has(> button.group)) { width: 74vw !important; }
+                html.__ftv_chat.__ftv_room.__ftv_room.__ftv_room div[data-ftv-chat][data-ftv-chat][data-ftv-chat][data-ftv-chat][data-ftv-chat] > div { background: #000 !important; box-shadow: 5vw 0 0 #000 !important; border: 0 !important; }
+                html.__ftv_chat.__ftv_room.__ftv_room.__ftv_room div[data-ftv-chat][data-ftv-chat][data-ftv-chat][data-ftv-chat][data-ftv-chat] > div > div.absolute { display: none !important; }
+                html.__ftv_chat.__ftv_room.__ftv_room.__ftv_room div[data-ftv-chat][data-ftv-chat][data-ftv-chat][data-ftv-chat][data-ftv-chat] > div > div.flex > div:first-child { padding: 6px 4px 4px !important; }
+                html.__ftv_chat.__ftv_room.__ftv_room.__ftv_room div[data-ftv-chat][data-ftv-chat][data-ftv-chat][data-ftv-chat][data-ftv-chat] > div > div.flex > div:first-child > div:last-child { display: none !important; }
+                html.__ftv_chat.__ftv_room.__ftv_room.__ftv_room div[data-ftv-chat][data-ftv-chat][data-ftv-chat][data-ftv-chat][data-ftv-chat] > div > div.flex > div:first-child > div:first-child { display: flex !important; color: rgba(255,255,255,.7) !important; }
+                html.__ftv_chat.__ftv_room.__ftv_room.__ftv_room div[data-ftv-chat][data-ftv-chat][data-ftv-chat][data-ftv-chat][data-ftv-chat] > div > div.flex > div:first-child > div:first-child > :not(.ml-auto) { display: none !important; }
+                html.__ftv_chat.__ftv_room.__ftv_room.__ftv_room div[data-ftv-chat][data-ftv-chat][data-ftv-chat][data-ftv-chat][data-ftv-chat] > div > div.flex > div:first-child > div:first-child > .ml-auto { margin-left: 0 !important; }
+                html.__ftv_chat.__ftv_room.__ftv_room.__ftv_room div[data-ftv-chat][data-ftv-chat][data-ftv-chat][data-ftv-chat][data-ftv-chat] div.bg-dark.text-light-text { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+                html.__ftv_chat.__ftv_room.__ftv_room.__ftv_room div[data-ftv-chat][data-ftv-chat][data-ftv-chat][data-ftv-chat][data-ftv-chat] div.bg-dark.text-light-text > div.absolute { display: none !important; }
+                html.__ftv_chat.__ftv_room.__ftv_room.__ftv_room div[data-ftv-chat][data-ftv-chat][data-ftv-chat][data-ftv-chat][data-ftv-chat] div[data-ftv-chatin][data-ftv-chatin][data-ftv-chatin] { display: none !important; }
+                html.__ftv_chat_pic div[data-ftv-room][data-ftv-room][data-ftv-room] { width: 74vw !important; }
+                html.__ftv_chat_pic.__ftv_roominfo div[data-ftv-side][data-ftv-side][data-ftv-side][data-ftv-side][data-ftv-side][data-ftv-side] { width: 74vw !important; }
                 html.__ftv_chat #__ftv_rooms { right: 26vw; }
                 /* (see nudgeVideo: a second, tiny resize) */
-                html.__ftv_nudge div.fixed.top-0:has(> button.group) { width: calc(100vw - 2px) !important; }
-                html.__ftv_chat_pic.__ftv_nudge div.fixed.top-0:has(> button.group) { width: calc(74vw - 2px) !important; }
+                html.__ftv_nudge div[data-ftv-room][data-ftv-room][data-ftv-room] { width: calc(100vw - 2px) !important; }
+                html.__ftv_chat_pic.__ftv_nudge div[data-ftv-room][data-ftv-room][data-ftv-room] { width: calc(74vw - 2px) !important; }
                 /* "Get Fishbucks" purchase CTA (top-right) */
                 div.fixed.top-0.right-0 { display: none !important; }
                 /* season-pass upsell toast */
@@ -256,7 +272,7 @@ class MainActivity : Activity() {
                    2.5. */
                 a[href^="/episodes/"][class*="md:w-[400px]"] { width: 180px !important; height: auto !important; }
                 a[href^="/episodes/"][class*="md:w-[400px]"] > img { width: 180px !important; height: 135px !important; }
-                div.flex.flex-col.gap-5.mb-5:has(a[href^="/episodes/"]) { zoom: 0.8; }
+                div[data-ftv-eps][data-ftv-eps][data-ftv-eps] { zoom: 0.8; }
                 /* the cards' own focus style pads the picture (p-1), which
                    pushed the title down past the row's clipped bottom edge
                    on the selected card; the app's zoom marks it instead */
@@ -264,7 +280,7 @@ class MainActivity : Activity() {
                 /* the rows' carousel fades its list to opacity 0 while it
                    pages, and after the app scrolled a row it never faded
                    back: the whole row went blank. The app moves the rows. */
-                ul:has(> li.ticker-item) { opacity: 1 !important; }
+                ul[data-ftv-ticker] { opacity: 1 !important; }
                 /* titles' line box was no taller than the text, so g/p/y hung
                    below the card and the selected card's ring cut them off */
                 a[href^="/episodes/"].group div.whitespace-nowrap { line-height: 1.4 !important; padding-bottom: 2px !important; }
@@ -295,8 +311,8 @@ class MainActivity : Activity() {
                    Google refuses OAuth inside an embedded WebView, so it
                    can only fail. Matched by its icon, not its Tailwind
                    classes, which are generic button styling. */
-                div:has(> button img[src*="/icons/google"]) { display: none !important; }
-                div:has(> button img[src*="/icons/google"]) + div { display: none !important; }
+                div[data-ftv-google] { display: none !important; }
+                div[data-ftv-google] + div { display: none !important; }
             """.trimIndent()
             url.contains("mde.tv") -> """
                 /* mde's CSS-module class names changed format in a site
@@ -638,6 +654,23 @@ class MainActivity : Activity() {
         } else path.trimEnd('/') != "/episodes"
     }
 
+    /**
+     * Whether the overlay holder has to be there before [url] loads. Not for
+     * fishtank's homepage while it's the off-season's grid of pictures: the
+     * holder's decoder took over a core all through startup for nothing.
+     * dpad.js reports which it is (homeRooms); it's remembered for the next
+     * launch, and until it's known the holder is there as for any video page.
+     */
+    private fun needsHolder(url: String?): Boolean {
+        if (!isPlayerUrl(url)) return false
+        if (homeUrl.contains("mde.tv") || !isHomePath(url)) return true
+        return !(roomsIdle ?: prefs.getBoolean("home_rooms", false))
+    }
+    private val prefs by lazy { getSharedPreferences("speed", MODE_PRIVATE) }
+    /** fishtank's homepage right now: only the rooms' pictures, none open. Null: not known yet. */
+    @Volatile private var roomsIdle: Boolean? = null
+    private var started = false
+
     private fun isHomePath(url: String?): Boolean {
         val path = try { Uri.parse(url).path } catch (e: Exception) { null }
         return path.isNullOrEmpty() || path == "/"
@@ -767,7 +800,7 @@ class MainActivity : Activity() {
         }
 
         createWebView()
-        createOverlayHolder()   // (onStart then sees it's already there)
+        if (needsHolder(homeUrl)) createOverlayHolder()   // (onStart then sees it's already there)
         root.addView(errorView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         root.addView(progressBar, FrameLayout.LayoutParams(MATCH_PARENT, dp(4)).apply { gravity = Gravity.TOP })
 
@@ -832,6 +865,15 @@ class MainActivity : Activity() {
             /** Whether the holder has the overlay slot right now. */
             @JavascriptInterface
             fun holderIsReady(): Boolean = holderArmed && holderPlaying
+            /** Whether fishtank's homepage was only pictures of rooms last time (needsHolder). */
+            @JavascriptInterface
+            fun homeRooms(): Boolean = prefs.getBoolean("home_rooms", false)
+            /** [grid]: it's only pictures now. [remember]: for the next launch too. */
+            @JavascriptInterface
+            fun setHomeRooms(grid: Boolean, remember: Boolean) {
+                roomsIdle = grid
+                if (remember && prefs.getBoolean("home_rooms", false) != grid) prefs.edit().putBoolean("home_rooms", grid).apply()
+            }
             @JavascriptInterface
             fun upNext(from: String, next: String) = runOnUiThread {
                 upNext = Triple(from, next, SystemClock.elapsedRealtime())
@@ -877,7 +919,8 @@ class MainActivity : Activity() {
                 showError(false)
                 // A page that plays video: the overlay holder back before it
                 // starts (browsing pages let it go, see dpad.js holderSync).
-                if (isPlayerUrl(url)) armHolder()
+                roomsIdle = null
+                if (needsHolder(url)) armHolder()
             }
 
             override fun onPageCommitVisible(view: WebView?, url: String?) {
@@ -886,6 +929,15 @@ class MainActivity : Activity() {
 
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                 if (request?.isForMainFrame == true) showError(true)
+            }
+
+            // The saved homepage asked for a script the site no longer has
+            // (it's been updated since): the real page instead.
+            override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: WebResourceResponse?) {
+                if (request?.url?.path?.startsWith("/_next/static/") == true && pageCache.drop()) {
+                    Log.w(TAG, "saved homepage is out of date (${request.url}), reloading")
+                    view?.reload()
+                }
             }
 
             /**
@@ -932,6 +984,7 @@ class MainActivity : Activity() {
                 if (url != null && BLOCKED_URL_SUBSTRINGS.any { url.contains(it, ignoreCase = true) }) {
                     return WebResourceResponse("text/plain", "utf-8", null)
                 }
+                request?.let { pageCache.intercept(it) }?.let { return it }
                 request?.let { thumbCache.intercept(it) }?.let { return it }
                 request?.let { listCache.intercept(it) }?.let { return it }
                 return super.shouldInterceptRequest(view, request)
@@ -975,13 +1028,13 @@ class MainActivity : Activity() {
      * away whenever the site's React app re-renders.
      */
     @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
-    private fun createOverlayHolder() {
+    private fun createOverlayHolder(armed: Boolean = true) {
         // (Needed on Fire OS 7 too: without it the Fire TV Stick 4K Max's
         // overlay played episodes black with sound, 2026-11-11. It does cost:
         // the open MediaTek decoder spins ~a whole CPU core, paused or ended:
         // see releaseHolderDecoder.)
         holderReady = false
-        holderArmed = true
+        holderArmed = armed
         holderPlaying = false
         val holder = WebView(this)
         holder.setBackgroundColor(Color.BLACK)
@@ -994,6 +1047,10 @@ class MainActivity : Activity() {
             fun ready() = runOnUiThread { onHolderReady() }
         }, "FtvHolder")
         holder.webViewClient = object : WebViewClient() {
+            // Made without its clip, and asked for it before it had loaded.
+            override fun onPageFinished(view: WebView?, url: String?) {
+                if (!armed && holderArmed && !holderPlaying && overlayHolder == holder) holder.evaluateJavascript(ARM_JS, null)
+            }
             override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
                 root.removeView(holder)
                 holder.destroy()
@@ -1013,7 +1070,7 @@ class MainActivity : Activity() {
             "<video autoplay muted playsinline " +
             "onplaying='FtvHolder.ready();var v=this;setTimeout(function(){v.pause()},300)' " +
             "style='width:100vw;height:100vh' " +
-            "src='data:video/mp4;base64,$OVERLAY_HOLDER_MP4'></video></body>"
+            (if (armed) "src='data:video/mp4;base64,$OVERLAY_HOLDER_MP4'" else "") + "></video></body>"
         holder.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
     }
 
@@ -1030,21 +1087,33 @@ class MainActivity : Activity() {
     /** Armed and its clip has started: it has the overlay slot. */
     @Volatile private var holderPlaying = false
     private fun releaseHolderDecoder() {
-        val h = overlayHolder ?: return
+        val h = overlayHolder
+        if (h == null) {
+            // Startup didn't need it: made now, empty, once the page has had
+            // time to settle, so the first video doesn't wait for a WebView.
+            root.removeCallbacks(prepareHolder)
+            root.postDelayed(prepareHolder, 6_000)
+            return
+        }
         if (!holderArmed) return
         holderArmed = false
         holderPlaying = false
         h.evaluateJavascript("(function(){var v=document.querySelector('video');if(v){v.removeAttribute('src');v.load();}})()", null)
     }
+    private val prepareHolder = Runnable { if (started && overlayHolder == null) createOverlayHolder(armed = false) }
     private fun armHolder() {
-        val h = overlayHolder ?: return
+        val h = overlayHolder
+        if (h == null) {
+            if (started) createOverlayHolder()
+            return
+        }
         if (holderArmed) {
             if (holderPlaying) js("window.__ftvHolderReady && window.__ftvHolderReady()")
             return
         }
         holderArmed = true
         holderPlaying = false
-        h.evaluateJavascript("(function(){var v=document.querySelector('video');if(v){v.src='data:video/mp4;base64,$OVERLAY_HOLDER_MP4';var p=v.play();if(p&&p.catch)p.catch(function(){});}})()", null)
+        h.evaluateJavascript(ARM_JS, null)
     }
 
     private fun destroyOverlayHolder() {
@@ -1054,6 +1123,7 @@ class MainActivity : Activity() {
         }
         overlayHolder = null
         holderReady = false
+        holderPlaying = false
     }
 
     private fun onHolderReady() {
@@ -1504,7 +1574,8 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
-        if (overlayHolder == null) createOverlayHolder()
+        started = true
+        if (overlayHolder == null && needsHolder(webView.url ?: homeUrl)) createOverlayHolder()
         root.post(screenPoll)
         phoneRemote?.start()
     }
@@ -1517,6 +1588,7 @@ class MainActivity : Activity() {
      */
     override fun onStop() {
         super.onStop()
+        started = false
         destroyOverlayHolder()
         root.removeCallbacks(screenPoll)
         phoneRemote?.stop()
@@ -1528,7 +1600,7 @@ class MainActivity : Activity() {
         // that resumes first would grab the broken overlay slot (see
         // createOverlayHolder) and play black. Falls back after 3s rather
         // than leave the page frozen if the holder never reports in.
-        if (holderReady) {
+        if (holderReady || overlayHolder == null) {
             webView.onResume()
             js("window.__ftvHolderSync && window.__ftvHolderSync()")
         } else {

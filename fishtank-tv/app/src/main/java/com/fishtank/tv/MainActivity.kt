@@ -169,6 +169,16 @@ class MainActivity : Activity() {
                    panel beside its chat. */
                 div.fixed.top-0:has(> button video) { top: 0 !important; left: 0 !important; width: 100vw !important; height: 100vh !important; max-height: none !important; z-index: 2147483000 !important; border-radius: 0 !important; background: #000 !important; }
                 div.fixed.top-0:has(> button video) > button { scale: none !important; transform: none !important; }
+                /* (nor the cursor's highlight, left on whatever is under it) */
+                html:has(div.fixed.top-0 > button video) #__ftv_veil { display: none !important; }
+                /* ...with nothing over the picture: the room's name, and the
+                   day and time (in the site's panel beside it), only while
+                   html.__ftv_roominfo is set -- a few seconds after a button
+                   press (dpad.js roomInfo). */
+                div.fixed.top-0:has(> button video) div.absolute.left-0[class*="z-[3]"] { opacity: 0 !important; transition: opacity .25s !important; }
+                html.__ftv_roominfo div.fixed.top-0:has(> button video) div.absolute.left-0[class*="z-[3]"] { opacity: 1 !important; }
+                html.__ftv_roominfo div.fixed.top-0:has(> div.absolute.bottom-0.right-0):not(:has(> button video)) { top: 0 !important; left: 0 !important; width: 100vw !important; height: 100vh !important; z-index: 2147483001 !important; background: transparent !important; box-shadow: none !important; pointer-events: none !important; }
+                html.__ftv_roominfo div.fixed.top-0:has(> div.absolute.bottom-0.right-0):not(:has(> button video)) > :not(div.absolute.bottom-0.right-0) { visibility: hidden !important; }
                 /* "Get Fishbucks" purchase CTA (top-right) */
                 div.fixed.top-0.right-0 { display: none !important; }
                 /* season-pass upsell toast */

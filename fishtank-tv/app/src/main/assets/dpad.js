@@ -2645,6 +2645,7 @@
   // Drop the scrub without seeking. Returns true if one was in progress.
   window.__ftvScrubCancel = function(){
     if (liveBack()) return true;
+    if (roomBack()) return true;
     if (cancelNext()) return true;
     // mde's own up-next card: press its close button.
     var close = document.querySelector('[class*="_nextVideo"] [class*="_close"]');
@@ -4097,7 +4098,31 @@
   // (see playingVideo); instead left/right seek -- by a step that grows
   // while held, computed natively from the key repeat count -- and up/down
   // just bring up the position overlay.
+  // fishtank: a room of the off-season replay, open full screen. Its name
+  // and the day and time are hidden (siteCss) until a button is pressed,
+  // then shown for a few seconds. Back closes the room.
+  function roomBox(){
+    if (location.host.indexOf('mde.tv') >= 0 || location.pathname !== '/') return null;
+    return document.querySelector('div.fixed.top-0 > button video') ? document.querySelector('div.fixed.top-0 > button video').closest('div.fixed') : null;
+  }
+  var roomInfoTimer = null;
+  function roomInfo(){
+    document.documentElement.classList.add('__ftv_roominfo');
+    if (roomInfoTimer) clearTimeout(roomInfoTimer);
+    roomInfoTimer = setTimeout(function(){ roomInfoTimer = null; document.documentElement.classList.remove('__ftv_roominfo'); }, 4000);
+  }
+  function roomBack(){
+    if (!roomBox()) return false;
+    document.documentElement.classList.remove('__ftv_roominfo');
+    // the site's own back arrow, in the panel beside the picture
+    var b = [].filter.call(document.querySelectorAll('div.fixed.top-0 > button, div.fixed.top-0 > div > button'), function(x){
+      return !x.querySelector('video') && x.querySelector('svg');
+    })[0];
+    if (b) { b.click(); dirty = true; return true; }
+    return false;
+  }
   window.__ftvNavigate = function(dir, step){
+    if (roomBox()) { roomInfo(); return; }
     if (playingVideo() && isLive()) { liveKey(dir); return; }
     if (playingVideo()) {
       // Left/right scrub, unless the buttons have the focus; up/down move
@@ -4830,6 +4855,7 @@
 
   window.__ftvActivate = function(){
     if (lp) { lpRun(); return; }
+    if (roomBox()) { roomInfo(); return; }
     if (playingVideo() && isLive()) { liveBarEl && liveBarEl.classList.contains('__ftv_show') ? hideLiveBar() : showLiveBar(); return; }
     if (playingVideo()) {
       // Select brings the controls up (on Pause) rather than pausing

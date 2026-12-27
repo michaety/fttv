@@ -1258,7 +1258,7 @@ class PhoneRemote(private val context: Context, private val host: Host) {
         private val NUMBERED = Regex("^\\s*(?:S\\d+E)?(\\d+)\\b", RegexOption.IGNORE_CASE)
         /** fishtank's full seasons go first, in order; the rest after them. */
         private val COLLECTIONS_TOP = listOf("Season 1", "Season 2", "Season 3")
-        private val COLLECTIONS_BOTTOM = listOf("Season 5 Digests", "Off-Season", "Digest", "Shorts", "BTS")
+        private val COLLECTIONS_BOTTOM = listOf("Digest", "Season 5 Digests", "Off-Season", "Shorts", "BTS")
         private val SERIES_TAG = Regex("^[A-Za-z0-9_-]+$")
         /** The theme editors' colours: mde's six; Fishtank's main ones (its site has more). */
         private val MDE_THEME_COLORS = listOf("primary", "secondary", "tertiary", "text", "links", "terminal")

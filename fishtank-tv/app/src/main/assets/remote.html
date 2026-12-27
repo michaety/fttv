@@ -29,7 +29,7 @@
 <div id="banner"></div>
 <main id="main">
   <section id="results" hidden><div class="head"><h2>Results</h2></div><div class="plist"></div></section>
-  <section id="cameras" hidden><div class="head"><h2>Live</h2></div><div class="row"></div></section>
+  <section id="cameras" hidden><div class="head"><h2>Live</h2><button class="more" id="mapBtn" hidden>Map</button></div><div class="row"></div><div class="housemap" hidden></div></section>
   <section id="chat" hidden><div class="head"><h2>Chat</h2><span class="chatbtns"><button class="more" id="chatHere">Read here</button><button class="more" id="chatTv">Show on TV</button></span></div><div class="chatlist" hidden></div></section>
   <section id="spotlight" hidden><div class="head"><h2>Spotlight</h2></div><div class="spot"></div><div class="dots"></div></section>
   <div id="recent"></div>
@@ -408,6 +408,7 @@
         fill($('#cameras'), anyOnline ? d.cameras : [], cameraCard, 'No cameras are live right now.');
         // (off-season the cameras are the site's replay of a past season)
         $('#cameras h2').textContent = d.replay ? 'Replay: ' + d.replay : 'Live';
+        houseMap(anyOnline && /^Season 2\b/.test(d.replay || '') ? d.cameras : null);
       }
       showRecent(d.recent);
       if (!fishtank) spotlight(d.spotlight);
@@ -468,8 +469,61 @@
       .then(function(){ setTimeout(poll, 2500); }).catch(offline);
   }
   function camera(c){
+    mapNow = c.name; mapMark();
     api('/api/camera', { name: c.name }).then(function(){ setTimeout(poll, 3000); }).catch(offline);
   }
+  // The Season 2 house as a floor plan (our own drawing, rooms sized to be
+  // tapped rather than to scale): [left, top, width, height] on a 340 x 470
+  // plan. The last three aren't on the show's map: they go beside the house.
+  var HOUSE_S2 = {
+    'Bedroom 3': [0, 0, 120, 84], 'The Bunk': [120, 0, 80, 84], 'Hallway Upstairs': [140, 84, 90, 66], 'Bedroom 2': [230, 0, 110, 75],
+    'Master Bathroom': [0, 84, 66, 66], 'Upstairs Bathroom': [66, 84, 74, 66], 'Bedroom 1': [230, 75, 110, 75],
+    'Dog House': [0, 150, 130, 70], 'Hallway Downstairs': [130, 150, 120, 70],
+    'Kitchen': [0, 220, 115, 90], 'Living Room': [115, 220, 135, 90],
+    'Lounge': [0, 310, 250, 70], 'Bar': [0, 380, 120, 46], 'Downstairs Bathroom': [0, 426, 120, 44],
+    'Attic': [262, 220, 78, 50, 1], 'Confessional': [262, 274, 78, 50, 1], 'Director': [262, 328, 78, 50, 1]
+  };
+  var mapRooms = null, mapOn = true, mapNow = '';
+  try { mapOn = localStorage.getItem('houseMap') !== '0'; } catch (e) {}
+  function mapMark(){
+    [].forEach.call(document.querySelectorAll('.housemap button'), function(b){
+      b.classList.toggle('now', b.dataset.room === mapNow);
+    });
+  }
+  function mapShow(){
+    var on = !!mapRooms && mapOn;
+    $('#mapBtn').hidden = !mapRooms;
+    $('#mapBtn').textContent = on ? 'List' : 'Map';
+    $('#cameras .row').hidden = on;
+    $('#cameras .housemap').hidden = !on;
+  }
+  function houseMap(rooms){
+    mapRooms = rooms;
+    var box = $('#cameras .housemap');
+    box.innerHTML = '';
+    var plan = el('div', 'plan');
+    (rooms || []).forEach(function(c){
+      var p = HOUSE_S2[c.name];
+      if (!p) return;
+      var b = el('button', (c.online ? '' : 'off') + (p[4] ? ' out' : ''));
+      b.dataset.room = c.name;
+      b.style.left = p[0] / 3.4 + '%'; b.style.top = p[1] / 4.7 + '%';
+      b.style.width = p[2] / 3.4 + '%'; b.style.height = p[3] / 4.7 + '%';
+      if (c.online) img(b, c.thumb, true);
+      b.appendChild(el('span', '', c.name));
+      if (c.online) b.onclick = function(){ camera(c); };
+      else { b.disabled = true; b.setAttribute('aria-label', c.name + ', no signal'); }
+      plan.appendChild(b);
+    });
+    box.appendChild(plan);
+    mapMark(); mapShow();
+    if (rooms) api('/api/chat').then(function(d){ mapNow = d.room || ''; mapMark(); }).catch(function(){});
+  }
+  $('#mapBtn').onclick = function(){
+    mapOn = !mapOn;
+    try { localStorage.setItem('houseMap', mapOn ? '1' : '0'); } catch (e) {}
+    mapShow();
+  };
 
   // ---- Now playing ----
   // now: the TV's last status; nowAt: when it came. Between polls the time

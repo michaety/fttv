@@ -263,6 +263,10 @@ page.
   from `/v1/site/landing`, every playlist (New, Popular, Free...), the
   Spotlight (its "Featured" playlist) and the series list. Unlike
   `/v1/playlists/<id>`, that endpoint has `watched` flags.
+- The phone page shows the Season 2 replay's rooms as a house map
+  (`HOUSE_S2` in remote.html: our own plan, laid out after the show's map;
+  Attic, Confessional and Director weren't on it, so they sit beside the
+  house). Any other season, or live cameras, gets the plain list.
 - `/api/chat` (fishtank): the chat messages the TV's page holds
   (`__ftvChatRead`, only the rows the site has drawn); `show=1`/`0` also shows
   or hides the chat on the TV. The phone page polls it every 3s while its

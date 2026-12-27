@@ -1739,8 +1739,16 @@
     if (!PAUSE_HOME_VIDEOS || location.pathname !== '/') { spotOn = false; return; }
     var v = spotVideo();
     spotOn = !!v;
-    if (v && v.paused) { v.muted = true; try { var p = v.play(); if (p && p.catch) p.catch(function(){}); } catch (e) {} }
+    // (once the overlay holder is back: without it the clip plays black)
+    if (v && v.paused) {
+      v.muted = true;
+      withHolder(function(){
+        if (!isSpotPlaying(v) || !v.paused) return;
+        try { var p = v.play(); if (p && p.catch) p.catch(function(){}); } catch (e) {}
+      });
+    }
     if (!v) pauseHomeVideos();
+    holderSync();
     // (It used to grow, but a Firestick can't animate a playing video's
     // size smoothly: it plays in the banner as it is, as on the site.)
   }
@@ -2295,7 +2303,7 @@
   // Off an episode: its controls, pause info, scrub preview and any
   // play/pause flash go too.
   function leftPlayer(){
-    holderArm();
+    holderSync();
     if (typeof scrubTime !== 'undefined' && scrubTime !== null) scrubTime = null;
     hideSeekOverlay();
     if (osdFlashEl) osdFlashEl.classList.remove('__ftv_go');
@@ -2978,8 +2986,11 @@
   // mde: rest the cursor on an episode card and, after a moment, its
   // thumbnail becomes the episode's animated preview (the site's own
   // 320x180 preview.webp -- an image, not a video, so no video decoder).
-  // Back to the still as soon as the cursor moves on.
-  var prevTimer = null, prevImg = null, videoInfoCache = {};
+  // Back to the still as soon as the cursor moves on, and after 20 seconds
+  // if it doesn't: a moving image makes the stick redraw the whole screen
+  // ~25 times a second (some 60% of a CPU core), and a TV left sitting on
+  // a card would do that for as long as it's on.
+  var prevTimer = null, prevImg = null, prevEndTimer = null, videoInfoCache = {};
   function videoInfo(tag){
     if (!videoInfoCache[tag]) videoInfoCache[tag] = fetch('https://api.mde.tv/v1/videos/' + encodeURIComponent(tag), { credentials: 'include' })
       .then(function(r){ return r.json(); }).then(function(j){ return j.video || null; })
@@ -2988,6 +2999,7 @@
   }
   function stopPreview(){
     if (prevTimer) { clearTimeout(prevTimer); prevTimer = null; }
+    if (prevEndTimer) { clearTimeout(prevEndTimer); prevEndTimer = null; }
     if (prevImg) {
       if (prevImg.__ftvOrig) { prevImg.src = prevImg.__ftvOrig; if (prevImg.__ftvOrigSet) prevImg.setAttribute('srcset', prevImg.__ftvOrigSet); }
       prevImg.__ftvOrig = prevImg.__ftvOrigSet = null;
@@ -3013,6 +3025,7 @@
         img.__ftvOrigSet = img.getAttribute('srcset');
         img.removeAttribute('srcset');
         img.src = v.preview;
+        prevEndTimer = setTimeout(stopPreview, 20000);
       });
     }, 900);
   }
@@ -4192,19 +4205,80 @@
   // The app's overlay holder (MainActivity): its decoder is released once
   // the page's own video is really playing, and loaded again when it's left
   // (and on every page load), so it's ready before the next video starts.
-  function holderArm(){ try { if (window.FtvApp && window.FtvApp.holderArm) window.FtvApp.holderArm(); } catch (e) {} }
+  //
+  // And only on pages that play video. The holder's open decoder spins well
+  // over a CPU core for as long as it's loaded (measured on the Fire TV
+  // Stick 4K 2nd gen, mde's homepage sitting idle: media.codec at 166% of a
+  // core, the whole stick 44% idle; released, 78% idle), so on a page that's
+  // only browsed it's let go a few seconds after the page settles, and
+  // loaded again as soon as something is about to play: an episode or Live
+  // page opening (here, on every route change, and from the app as a page
+  // load starts), or the cursor landing on mde's Spotlight (withHolder).
+  function holderIsReady(){
+    try { return !(window.FtvApp && window.FtvApp.holderIsReady) || !!window.FtvApp.holderIsReady(); } catch (e) { return true; }
+  }
+  var holderIdleTimer = null, holderWaiters = [];
+  function holderArm(){
+    if (holderIdleTimer) { clearTimeout(holderIdleTimer); holderIdleTimer = null; }
+    try { if (window.FtvApp && window.FtvApp.holderArm) window.FtvApp.holderArm(); } catch (e) {}
+  }
+  function holderRelease(){ try { if (window.FtvApp && window.FtvApp.holderRelease) window.FtvApp.holderRelease(); } catch (e) {} }
+  // fn once the holder has the overlay slot (the app calls __ftvHolderReady),
+  // or after 1.5s regardless.
+  function withHolder(fn){
+    if (holderIsReady()) { fn(); return; }
+    var done = false, go = function(){ if (done) return; done = true; fn(); };
+    holderWaiters.push(go);
+    setTimeout(go, 1500);
+    holderArm();
+  }
+  window.__ftvHolderReady = function(){
+    var w = holderWaiters; holderWaiters = [];
+    w.forEach(function(f){ try { f(); } catch (e) {} });
+  };
+  // A page whose point is a video: an episode, mde's Live. On fishtank,
+  // everything but the Episodes list (its homepage is the live cameras).
+  function playerPage(){
+    var p = location.pathname;
+    if (location.host.indexOf('mde.tv') >= 0) return isEpisodePath(p) || isLivePath() || p === '/random';
+    return p.replace(/\/+$/, '') !== '/episodes';
+  }
+  function pagePlaying(){
+    var v = trackedVideo;
+    if (v && document.contains(v) && !v.paused && v.currentTime > 0.5) return true;
+    return !!(playerFrame && document.contains(playerFrame) && playerState.playing && playerState.time > 1);
+  }
+  function holderSync(){
+    if (holderIdleTimer) { clearTimeout(holderIdleTimer); holderIdleTimer = null; }
+    if (playerPage() || spotOn) { if (!pagePlaying()) holderArm(); return; }
+    holderIdleTimer = setTimeout(function(){
+      holderIdleTimer = null;
+      if (playerPage() || spotOn) return;
+      // (not under a video that's just starting)
+      var vs = document.querySelectorAll('video');
+      for (var i = 0; i < vs.length; i++) { if (!vs[i].paused && vs[i].currentTime < 0.5) { holderSync(); return; } }
+      holderRelease();
+    }, 3000);
+  }
+  window.__ftvHolderSync = holderSync;
   var holderRelTimer = null;
   function holderReleaseSoon(){
     if (holderRelTimer) clearTimeout(holderRelTimer);
     holderRelTimer = setTimeout(function(){
       holderRelTimer = null;
-      var v = trackedVideo;
-      if (v && document.contains(v) && !v.paused && v.currentTime > 0.5 && window.FtvApp && window.FtvApp.holderRelease) {
-        try { window.FtvApp.holderRelease(); } catch (e) {}
-      }
+      if (pagePlaying()) holderRelease();
     }, 1500);
   }
-  holderArm();
+  // The site's router changes the address without a page load.
+  ['pushState', 'replaceState'].forEach(function(k){
+    var orig = history[k];
+    if (typeof orig !== 'function' || orig.__ftv) return;
+    var f = function(){ var r = orig.apply(this, arguments); try { holderSync(); } catch (e) {} return r; };
+    f.__ftv = true;
+    history[k] = f;
+  });
+  window.addEventListener('popstate', function(){ try { holderSync(); } catch (e) {} });
+  holderSync();
   function rememberLoading(path, meta){
     try { sessionStorage.setItem(LOADING_KEY, JSON.stringify({ path: path, meta: meta || {}, at: Date.now() })); } catch (e) {}
   }

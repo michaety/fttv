@@ -248,6 +248,16 @@ class MainActivity : Activity() {
                    "5R0ZAa_music" -- which silently broke most of these.
                    Each selector now matches on the "_name" part, which
                    both formats share, and never on the hash. */
+                /* Things that never stop moving make the WebView redraw the
+                   whole screen for every frame, on every page, which costs
+                   the Firestick most of a CPU core with nothing happening
+                   (measured on the Stick 4K 2nd gen, idle homepage): the
+                   animated effect on the account name in the top bar
+                   (name-fx/*.webp, 35px wide: 20 redraws a second, ~60% of
+                   a core) and the site's seasonal falling snow (a
+                   full-screen animation, ~25%). */
+                img[src*="/name-fx/"] { display: none !important; }
+                div[class*="_snow"] { display: none !important; animation: none !important; }
                 /* bottom nav bar (Videos/Audio/Screeds/Chat/Producer/Shop) */
                 div[class*="mobileNavigation"] { display: none !important; }
                 /* homepage rows (the site's 2026-11 redesign): ~4.5 cards
@@ -561,6 +571,15 @@ class MainActivity : Activity() {
             "(KHTML, like Gecko) Chrome/$version Safari/537.36"
     }
 
+    /** A page whose point is a video (as dpad.js's playerPage): an mde
+     *  episode or its Live page; on fishtank, all but the Episodes list. */
+    private fun isPlayerUrl(url: String?): Boolean {
+        val path = try { Uri.parse(url).path } catch (e: Exception) { null } ?: return true
+        return if (homeUrl.contains("mde.tv")) {
+            Regex("^/series/[^/]+/[^/]+").containsMatchIn(path) || path == "/cable-box" || path == "/live" || path == "/random"
+        } else path.trimEnd('/') != "/episodes"
+    }
+
     private fun isHomePath(url: String?): Boolean {
         val path = try { Uri.parse(url).path } catch (e: Exception) { null }
         return path.isNullOrEmpty() || path == "/"
@@ -588,14 +607,26 @@ class MainActivity : Activity() {
             view?.evaluateJavascript(cleanup, null)
             view?.evaluateJavascript("window.__ftvSiteCleanup && window.__ftvSiteCleanup();", null)
         }
+        // dpad.js is 250KB and this runs twice a page (commit-visible, then
+        // finished): it's filled in once per site, and only sent to a page
+        // that doesn't have it yet.
         val (accentHex, accentRgb) = accentColor(url)
-        val dpadJs = dpadTemplate
-            .replace("__FTV_ACCENT_HEX__", accentHex)
-            .replace("__FTV_ACCENT_RGB__", accentRgb)
-            .replace("__FTV_IGNORE_MUTATIONS__", JSONObject.quote(ignoredMutationSelector(url)))
-            .replace("__FTV_PAUSE_HOME_VIDEOS__", pauseHomeVideos(url).toString())
-        view?.evaluateJavascript(dpadJs, null)
+        val key = accentHex + "|" + ignoredMutationSelector(url) + "|" + pauseHomeVideos(url)
+        if (key != dpadJsKey) {
+            dpadJs = dpadTemplate
+                .replace("__FTV_ACCENT_HEX__", accentHex)
+                .replace("__FTV_ACCENT_RGB__", accentRgb)
+                .replace("__FTV_IGNORE_MUTATIONS__", JSONObject.quote(ignoredMutationSelector(url)))
+                .replace("__FTV_PAUSE_HOME_VIDEOS__", pauseHomeVideos(url).toString())
+            dpadJsKey = key
+        }
+        val script = dpadJs
+        view?.evaluateJavascript("!!window.__ftvReady") { has ->
+            if (has != "true") view.evaluateJavascript(script, null)
+        }
     }
+    private var dpadJs = ""
+    private var dpadJsKey = ""
 
     /**
      * Subtrees whose DOM churn should not invalidate the D-pad candidate
@@ -740,6 +771,9 @@ class MainActivity : Activity() {
             /** Left the video: hold the overlay again before the next one starts. */
             @JavascriptInterface
             fun holderArm() = runOnUiThread { armHolder() }
+            /** Whether the holder has the overlay slot right now. */
+            @JavascriptInterface
+            fun holderIsReady(): Boolean = holderArmed && holderPlaying
             @JavascriptInterface
             fun upNext(from: String, next: String) = runOnUiThread {
                 upNext = Triple(from, next, SystemClock.elapsedRealtime())
@@ -783,6 +817,9 @@ class MainActivity : Activity() {
         webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 showError(false)
+                // A page that plays video: the overlay holder back before it
+                // starts (browsing pages let it go, see dpad.js holderSync).
+                if (isPlayerUrl(url)) armHolder()
             }
 
             override fun onPageCommitVisible(view: WebView?, url: String?) {
@@ -887,6 +924,7 @@ class MainActivity : Activity() {
         // see releaseHolderDecoder.)
         holderReady = false
         holderArmed = true
+        holderPlaying = false
         val holder = WebView(this)
         holder.setBackgroundColor(Color.BLACK)
         holder.settings.mediaPlaybackRequiresUserGesture = false
@@ -930,17 +968,24 @@ class MainActivity : Activity() {
      * green blocks in the picture. So: released once the page's video is
      * playing, and loaded again as soon as it's left.
      */
-    private var holderArmed = true
+    @Volatile private var holderArmed = true
+    /** Armed and its clip has started: it has the overlay slot. */
+    @Volatile private var holderPlaying = false
     private fun releaseHolderDecoder() {
         val h = overlayHolder ?: return
         if (!holderArmed) return
         holderArmed = false
+        holderPlaying = false
         h.evaluateJavascript("(function(){var v=document.querySelector('video');if(v){v.removeAttribute('src');v.load();}})()", null)
     }
     private fun armHolder() {
         val h = overlayHolder ?: return
-        if (holderArmed) return
+        if (holderArmed) {
+            if (holderPlaying) js("window.__ftvHolderReady && window.__ftvHolderReady()")
+            return
+        }
         holderArmed = true
+        holderPlaying = false
         h.evaluateJavascript("(function(){var v=document.querySelector('video');if(v){v.src='data:video/mp4;base64,$OVERLAY_HOLDER_MP4';var p=v.play();if(p&&p.catch)p.catch(function(){});}})()", null)
     }
 
@@ -954,11 +999,16 @@ class MainActivity : Activity() {
     }
 
     private fun onHolderReady() {
+        if (holderArmed) {
+            holderPlaying = true
+            js("window.__ftvHolderReady && window.__ftvHolderReady()")
+        }
         if (holderReady) return
         holderReady = true
         if (resumeWhenHolderReady) {
             resumeWhenHolderReady = false
             webView.onResume()
+            js("window.__ftvHolderSync && window.__ftvHolderSync()")
         }
     }
 
@@ -1444,12 +1494,14 @@ class MainActivity : Activity() {
         // than leave the page frozen if the holder never reports in.
         if (holderReady) {
             webView.onResume()
+            js("window.__ftvHolderSync && window.__ftvHolderSync()")
         } else {
             resumeWhenHolderReady = true
             root.postDelayed({
                 if (resumeWhenHolderReady) {
                     resumeWhenHolderReady = false
                     webView.onResume()
+                    js("window.__ftvHolderSync && window.__ftvHolderSync()")
                 }
             }, 3000)
         }

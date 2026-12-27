@@ -134,6 +134,24 @@ injected nodes). Left playing, the holder slowed every page load by about
 `onStart`, and the main WebView resumes only once the holder is playing
 again.
 
+Even paused, the holder's open decoder costs well over a CPU core
+(`media.codec` at 166% on the Stick 4K 2nd gen with mde's homepage idle), so
+it's only loaded where a video plays. `holderSync()` in `dpad.js` releases it
+3s after a browsing page settles and loads it again on a player page (`playerPage()`:
+mde episodes and Cable Box; on fishtank everything but `/episodes`), on every
+route change, and when the cursor lands on mde's Spotlight (`withHolder()`
+starts the clip only once the holder is back). `onPageStarted` arms it too
+(`isPlayerUrl`). As before, it's released again once the page's own video is
+really playing; that now covers fishtank's iframe player as well.
+
+**Idle redraws.** Anything on a page that never stops animating makes the
+WebView redraw the whole screen for each frame. Check with
+`dumpsys gfxinfo <package> | grep "Total frames rendered"` twice, a few
+seconds apart: an idle page should draw 0. On mde that was the animated
+account-name effect (`name-fx/*.webp`) and the seasonal snow, both hidden in
+`siteCss`; a focused card's animated preview is stopped after 20s for the
+same reason.
+
 **Resume, up next, screen.**
 - mde resumes and auto-plays the next episode itself.
 - fishtank does neither, so the app does it there: positions are saved per

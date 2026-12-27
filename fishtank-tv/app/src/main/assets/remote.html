@@ -29,7 +29,7 @@
 <div id="banner"></div>
 <main id="main">
   <section id="results" hidden><div class="head"><h2>Results</h2></div><div class="plist"></div></section>
-  <section id="cameras" hidden><div class="head"><h2>Live</h2><button class="more" id="mapBtn" hidden>Map</button></div><div class="row"></div><div class="housemap" hidden></div></section>
+  <section id="cameras" hidden><div class="head"><h2>Live</h2></div><div class="row"></div></section>
   <section id="spotlight" hidden><div class="head"><h2>Spotlight</h2></div><div class="spot"></div><div class="dots"></div></section>
   <div id="recent"></div>
   <div id="sections"><p class="empty" style="margin-top:18px">Loading…</p></div>
@@ -507,13 +507,12 @@
   };
   // Walls, with their doorways left open; then the counters and the cameras' views.
   var HOUSE_WALLS = 'M372 256V182H212V802H304V706H450V342H542V182H402V256H542 M316 182V194M316 214V284H212 M316 256H450V276' +
-    ' M212 342H348V284H276V342 M408 342H450M408 342V284H440 M348 306H378M348 318H378M348 330H378M378 300V342' +
+    ' M212 342H348V284H276V342 M276 304H252V342M212 334H252 M408 342H450M408 342V284H440 M348 306H378M348 318H378M348 330H378M378 300V342' +
     ' M212 460H276M306 460H326V410H378V430H338V594M306 594H338M276 594H212 M408 410H450M408 410V430H450 M212 466H276 M212 756H238M238 748V764H304';
   var HOUSE_CAMS = 'M220 274V246A28 28 0 0 1 248 274Z M324 248V220A28 28 0 0 1 352 248Z M534 190V218A28 28 0 0 1 506 190Z M534 334V306A28 28 0 0 0 506 334Z' +
     ' M220 350V378A28 28 0 0 0 248 350Z M362 400A30 26 0 0 1 422 400Z M442 438V466A30 30 0 0 1 412 438Z M330 586V558A28 28 0 0 0 302 586Z' +
     ' M384 606H410L424 640A40 40 0 0 1 384 606Z M246 742V714A28 28 0 0 1 274 742Z';
-  var mapRooms = null, mapOn = true, mapNow = '', allRooms = [], replayName = '';
-  try { mapOn = localStorage.getItem('houseMap') !== '0'; } catch (e) {}
+  var mapRooms = null, mapNow = '', allRooms = [], replayName = '';
   function svgEl(tag, attrs, parent){
     var e = document.createElementNS('http://www.w3.org/2000/svg', tag);
     for (var k in attrs) e.setAttribute(k, attrs[k]);
@@ -524,13 +523,6 @@
     [].forEach.call(document.querySelectorAll('.hm [data-room]'), function(b){
       b.classList.toggle('now', b.getAttribute('data-room') === mapNow);
     });
-  }
-  function mapShow(){
-    var on = !!mapRooms && mapOn;
-    $('#mapBtn').hidden = !mapRooms;
-    $('#mapBtn').textContent = on ? 'List' : 'Map';
-    $('#cameras .row').hidden = on;
-    $('#cameras .housemap').hidden = !on;
   }
   function drawMap(rooms){
     var box = el('div', 'hm');
@@ -545,31 +537,29 @@
     svgEl('path', { d: 'M212 474H276V486H226V584H276V594H212Z M242 416L256 430L242 446L226 432Z', 'class': 'hm-fix' }, s);
     svgEl('path', { d: HOUSE_WALLS, 'class': 'hm-wall' }, s);
     svgEl('rect', { x: 372, y: 572, width: 44, height: 26, 'class': 'hm-wall' }, s);
+    // The bathrooms: a "?" on the show's map, where the others have a camera.
+    [['Master Bathroom', 228, 322], ['Upstairs Bathroom', 312, 322], ['Downstairs Bathroom', 258, 791]].forEach(function(q){
+      if (byName[q[0]]) svgEl('text', { x: q[1], y: q[2], 'class': 'hm-q', 'data-room': q[0] }, s).textContent = '?';
+    });
     names.forEach(function(n){
       var h = HOUSE_S2[n], c = byName[n];
-      var g = svgEl('g', { 'class': 'hm-b' + (c.online ? '' : ' off'), 'data-room': n, role: 'button', tabindex: c.online ? 0 : -1,
+      var g = svgEl('g', { 'class': 'hm-b' + (c.online ? '' : ' off'), 'data-room': n, role: 'button', tabindex: 0,
                            'aria-label': n + (c.online ? '' : ', no signal') }, s);
       svgEl('rect', { x: h[1], y: h[2], width: 128, height: 128 }, g);
       svgEl('text', { x: h[1] + 64, y: h[2] + 78 }, g).textContent = h[0];
-      if (c.online) g.onclick = function(){ camera(c); };
-      else { g.setAttribute('aria-disabled', 'true'); g.onclick = function(){ toast(n + ': no signal'); }; }
+      g.onclick = function(){
+        camera(c);
+        if (!c.online) toast(n + ': no signal right now');   // (the TV shows its blank camera)
+      };
     });
     return box;
   }
+  // The player's rooms: the map for the Season 2 house, else their pictures.
   function houseMap(rooms){
     mapRooms = rooms;
-    var box = $('#cameras .housemap');
-    box.innerHTML = '';
-    if (rooms) box.appendChild(drawMap(rooms));
     roomsDrawn = '';
-    mapMark(); mapShow();
     if (playerOpen && now && now.room) roomPlayer(now);
   }
-  $('#mapBtn').onclick = function(){
-    mapOn = !mapOn;
-    try { localStorage.setItem('houseMap', mapOn ? '1' : '0'); } catch (e) {}
-    mapShow();
-  };
   // The player while a room is on: the map (or the rooms' pictures, where
   // there's no map) in place of the picture and controls, the chat below.
   var roomsDrawn = '';

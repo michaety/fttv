@@ -70,7 +70,7 @@ h2 { display: inline-flex; align-items: center; height: 27px; margin: 0; padding
   border-radius: 0 8px 8px 8px; background: var(--paper); box-shadow: var(--panel-shadow); color: var(--text); }
 /* The house map: a green plan on a black screen in a metal frame, red
    buttons for the cameras. */
-.row[hidden], .housemap[hidden] { display: none; }
+.row[hidden] { display: none; }
 .hm { box-sizing: border-box; width: 100%; max-width: 460px; margin: 0 auto; padding: 0 9px 9px; border-radius: 5px;
   background: linear-gradient(135deg, #a3a5a8, #77797d 45%, #8f9195 70%, #66686c); border: 2px solid; border-color: #c3c5c8 #4a4c50 #4a4c50 #b0b2b5;
   box-shadow: var(--panel-shadow); }
@@ -89,9 +89,9 @@ h2 { display: inline-flex; align-items: center; height: 27px; margin: 0; padding
 .hm-b:active rect, .hm-b:focus-visible rect { fill: #7a0a0a; }
 .hm-b.now rect { fill: #ff1d1d; }
 .hm-b.now text { fill: #1a0000; }
-.hm-b.off { cursor: default; }
-.hm-b.off rect { fill: #170202; }
-.hm-b.off text { fill: #6b1010; }
+.hm-q { fill: #e01818; font: 700 26px var(--font); text-anchor: middle; pointer-events: none; }
+.hm-b.off:not(.now) rect { fill: #230202; }
+.hm-b.off:not(.now) text { fill: #a81515; }
 /* A room in the player: the map, then the chat filling what's left. */
 .pl-rooms, .pl-chat, #plRoomStop { display: none; }
 #player.room #plRoomStop, #player.room .pl-rooms { display: block; }

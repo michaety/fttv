@@ -4230,6 +4230,7 @@
   // a room's video that starts without it lands on Amazon's hardware
   // overlay, which is how a picture ends up black.
   function clickRoomTile(b, name){
+    if (roomBox() && name !== roomName()) { roomStatic(name); ftSound('chunk-short.mp3', .3); }
     withHolder(function(){
       var t0 = document.contains(b) ? b : (roomTiles().filter(function(x){ return x.name === name; })[0] || {}).el;
       if (!t0) return;
@@ -4394,6 +4395,64 @@
     ['__ftv_chat', '__ftv_chat_in', '__ftv_chat_pic'].forEach(function(c){ if (h.contains(c) !== want) h.toggle(c, want); });
   }
   syncChat();
+  // Changing camera: a burst of the site's own TV static, then the new
+  // camera's still picture (the grid's, from about the same moment) until its
+  // video is really moving. That takes ~5s: each is an hour-long file with 3MB
+  // of index to fetch first, and the player is black till then. With the
+  // site's own sounds (cdn.fishtank.live/sounds, at the volumes it uses): the
+  // blip it has for hovering a camera on each press, the click it has for
+  // opening one when it's switched to.
+  var ftSounds = {}, snowEl = null, stillEl = null, staticPoll = null, staticFor = '', staticAt = 0, stillT = null;
+  function ftSound(file, vol){
+    try {
+      var a = ftSounds[file];
+      if (!a) { a = ftSounds[file] = new Audio('https://cdn.fishtank.live/sounds/' + file); a.preload = 'auto'; }
+      if (vol) { a.volume = vol; a.currentTime = 0; var p = a.play(); if (p && p.catch) p.catch(function(){}); }
+    } catch (e) {}
+  }
+  // name: the camera being switched to; '' while still choosing.
+  function roomStatic(name){
+    if (!snowEl) {
+      snowEl = document.createElement('img');
+      snowEl.id = '__ftv_snow';
+      snowEl.src = 'https://cdn.fishtank.live/images/misc/tv-static-2-small.gif';
+      stillEl = document.createElement('img');
+      stillEl.id = '__ftv_still';
+      snowEl.alt = stillEl.alt = '';
+    }
+    if (!snowEl.isConnected) { document.body.appendChild(stillEl); document.body.appendChild(snowEl); }
+    if (name === undefined) return;   // (only fetched, for later)
+    snowEl.classList.add('__ftv_on');
+    stillEl.classList.remove('__ftv_on');
+    staticFor = name;
+    staticAt = Date.now();
+    stillT = null;
+    var tile = name && roomTiles().filter(function(x){ return x.name === name; })[0];
+    stillEl.removeAttribute('src');
+    if (tile && tile.thumb) stillEl.src = tile.thumb;
+    if (!staticPoll) staticPoll = setInterval(staticTick, 100);
+  }
+  function staticTick(){
+    var ms = Date.now() - staticAt, b = roomBox();
+    if (!staticFor) { if (ms > 2000) hideStatic(); return; }
+    if (ms < 500) return;
+    var there = b && roomName() === staticFor, v = there && b.querySelector('video');
+    if (v && v.readyState > 2 && !v.paused) {
+      if (stillT !== null && v.currentTime > stillT) { hideStatic(); return; }
+      stillT = v.currentTime;
+    }
+    // (a camera with no signal has no video: the site's own screen for that)
+    if (ms > 12000 || (there && !v && ms > 1200)) { hideStatic(); return; }
+    if (stillEl.getAttribute('src') && stillEl.complete && stillEl.naturalWidth && snowEl.classList.contains('__ftv_on')) {
+      stillEl.classList.add('__ftv_on');
+      snowEl.classList.remove('__ftv_on');
+    }
+  }
+  function hideStatic(){
+    if (staticPoll) { clearInterval(staticPoll); staticPoll = null; }
+    if (snowEl) { snowEl.classList.remove('__ftv_on'); stillEl.classList.remove('__ftv_on'); }
+    staticFor = '';
+  }
   // Up/Down: the camera before or after, by name on a tag; the last one
   // stopped on is opened, so holding the key runs through them.
   var tagEl = null, tagTimer = null, stepTimer = null, stepTo = null;
@@ -4411,11 +4470,14 @@
     list.forEach(function(x, i){ if (x.name === from) at = i; });
     stepTo = list[(at + d + list.length) % list.length].name;
     roomTag(stepTo);
+    roomStatic('');
+    ftSound('blip.mp3', .1);
     clearTimeout(stepTimer);
     stepTimer = setTimeout(function(){
       var name = stepTo, t = roomTiles().filter(function(x){ return x.name === name; })[0];
       stepTo = null;
       if (t && roomBox() && name !== roomName()) clickRoomTile(t.el, name);
+      else hideStatic();   // (all the way round to the one that's on)
     }, 500);
   }
   // In an open room. Nothing up: Left/Right slide the chat in or out,
@@ -4444,6 +4506,7 @@
   function roomBack(){
     if (!roomBox()) return false;
     if (roomInfoOn) { hideRoomInfo(); return true; }
+    clearTimeout(stepTimer); stepTo = null; hideStatic();
     document.documentElement.classList.remove('__ftv_roominfo');
     // the site's own back arrow, in the panel beside the picture
     var b = [].filter.call(document.querySelectorAll('div.fixed.top-0 > button, div.fixed.top-0 > div > button'), function(x){
@@ -4668,6 +4731,8 @@
     if (g !== gridWas) {
       gridWas = g;
       if (g) gridSeen = true;
+      // A room's been opened: what changing camera needs, ready.
+      if (!g && roomBox()) { roomStatic(); ftSound('blip.mp3'); ftSound('chunk-short.mp3'); }
       try { if (FT) window.FtvApp.setHomeRooms(g, g); } catch (e) {}
       holderSync();
     }

@@ -200,6 +200,12 @@ class MainActivity : Activity() {
                 html.__ftv_roominfo.__ftv_room.__ftv_room.__ftv_room #__ftv_rooms { display: block; }
                 /* The camera's name while Up/Down change it: the site's orange tab. */
                 #__ftv_roomtag { position: fixed; left: 28px; top: 0; z-index: 2147483003; padding: 12px 18px 9px; border: 2px solid #f0a07a; border-top: 0; border-radius: 0 0 8px 8px; background: linear-gradient(#df4e1e, #e8734f); color: #fff; font-size: 20px; font-weight: 700; line-height: 1.2; text-shadow: 1px 1px 1px rgba(0,0,0,.58); box-shadow: 2px 2px 0 rgba(0,0,0,.31); translate: 0 -110%; transition: translate .25s cubic-bezier(.5, 0, .9, .4); }
+                /* the site's static while the camera changes, then its still
+                   picture until the video moves (roomStatic) */
+                #__ftv_snow, #__ftv_still { display: none; position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; object-fit: cover; z-index: 2147483001; pointer-events: none; }
+                #__ftv_still { object-fit: contain; background: #000; }
+                #__ftv_snow.__ftv_on, #__ftv_still.__ftv_on { display: block; }
+                html.__ftv_chat_pic #__ftv_snow, html.__ftv_chat_pic #__ftv_still { width: 74vw; }
                 #__ftv_roomtag.__ftv_on { translate: 0 0; transition: translate .5s var(--ease-spring, ease-out); }
                 #__ftv_rooms .__ftv_hint { color: #fff; opacity: .75; font-size: 11px; margin: 0 0 6px 4px; text-shadow: 0 1px 2px #000; white-space: pre; }
                 #__ftv_rooms .__ftv_list { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; padding: 5px 6px; }

@@ -180,7 +180,9 @@ same reason.
   change camera, and Select shows its name, day and time and a strip of the
   other rooms for 6s: Left/Right pick, Select switches, Up, Down or Back puts
   it away. The site takes a first tap on a room as hover, so
-  `clickRoomTile` taps again. The chat is the site's own, hidden at TV width
+  `clickRoomTile` taps again. Changing camera shows a burst of the site's
+  own static, then the new one's still picture until its video
+  moves, with the site's blip and click (`roomStatic`). The video itself takes ~5s to start. The chat is the site's own, hidden at TV width
   and shown by siteCss under `html.__ftv_chat` (kept in localStorage). While
   the homepage only shows pictures the overlay holder is let go (`roomGrid`).
 - On launch the cursor starts on the first Continue watching card (mde) or

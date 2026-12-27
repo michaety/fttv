@@ -164,6 +164,11 @@ class MainActivity : Activity() {
         if (url == null) return ""
         return when {
             url.contains("fishtank.live") -> """
+                /* An opened room of the off-season replay (the homepage's
+                   room grid): the whole screen, not the site's half-height
+                   panel beside its chat. */
+                div.fixed.top-0:has(> button video) { top: 0 !important; left: 0 !important; width: 100vw !important; height: 100vh !important; max-height: none !important; z-index: 2147483000 !important; border-radius: 0 !important; background: #000 !important; }
+                div.fixed.top-0:has(> button video) > button { scale: none !important; transform: none !important; }
                 /* "Get Fishbucks" purchase CTA (top-right) */
                 div.fixed.top-0.right-0 { display: none !important; }
                 /* season-pass upsell toast */

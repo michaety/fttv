@@ -298,6 +298,7 @@
   // player yet. Seeking off the default 0 sent FF to 0:10 -- i.e. restarted
   // the episode -- whenever the event subscription hadn't landed.
   var playerState = { playing: false, time: 0, duration: 0, timeKnown: false };
+  var holderChecks = 0;
   var fullscreenEl = null;       // element currently pinned to the viewport
   var fullscreenUndo = [];       // [element, cssText] pairs to restore
 
@@ -378,6 +379,7 @@
     else if (data.event === 'getDuration') { playerState.duration = data.value || 0; }
     else if (data.event === 'timeupdate' && data.value) {
       playerState.time = data.value.seconds || 0;
+      if (((holderChecks = (holderChecks || 0) + 1) % 20) === 0) holderCheck();
       playerState.duration = data.value.duration || 0;
       playerState.timeKnown = true;
       if (seekOverlayVisible) { renderSeekOverlay(); }
@@ -2570,10 +2572,34 @@
       var b = [].filter.call(document.querySelectorAll('button[aria-label]'), function(x){
         return x.getAttribute('aria-label') === label;
       })[0];
+      // (the off-season replay's room tiles: by the name written on them)
+      if (!b) {
+        var t = [].filter.call(document.querySelectorAll('button *'), function(x){
+          return !x.children.length && (x.textContent || '').trim() === name;
+        })[0];
+        b = t && t.closest('button');
+      }
       if (b) { b.click(); return; }
       if (++tries < 40) setTimeout(attempt, 250);
     })();
   };
+  // fishtank's off-season replay rooms: on a touch device the site takes a
+  // first tap on a tile as "hover" (a preview in the tile) and only the
+  // second as "open". One press is enough here: if the room hasn't opened
+  // shortly after a click on a tile, it's clicked again.
+  var roomReclick = null, roomReclicking = false;
+  document.addEventListener('click', function(e){
+    if (roomReclicking || roomReclick || location.host.indexOf('mde.tv') >= 0 || location.pathname !== '/') return;
+    var b = e.target && e.target.closest && e.target.closest('button.group.cursor-pointer');
+    if (!b || !b.closest('.grid')) return;
+    roomReclick = setTimeout(function(){
+      roomReclick = null;
+      if (!document.contains(b) || document.querySelector('div.fixed.top-0 > button video')) return;
+      roomReclicking = true;
+      try { b.click(); } catch (err) {}
+      roomReclicking = false;
+    }, 450);
+  }, true);
   // A camera asked for while the live page was still loading (above).
   try {
     var pendingCam = sessionStorage.getItem('__ftv_cam');
@@ -4262,12 +4288,21 @@
   }
   window.__ftvHolderSync = holderSync;
   var holderRelTimer = null;
-  function holderReleaseSoon(){
+  // Tried again for a while: a resumed episode reports 'play' before its
+  // time, and the holder left loaded under a playing video costs the stick
+  // a whole core (fishtank's 1080p60 episodes then show ~43 frames a second
+  // instead of 60).
+  function holderReleaseSoon(n){
     if (holderRelTimer) clearTimeout(holderRelTimer);
     holderRelTimer = setTimeout(function(){
       holderRelTimer = null;
       if (pagePlaying()) holderRelease();
+      else if ((n || 0) < 20 && playerPage()) holderReleaseSoon((n || 0) + 1);
     }, 1500);
+  }
+  // ...and whenever the player reports its time with the holder still loaded.
+  function holderCheck(){
+    if (!holderRelTimer && holderIsReady() && pagePlaying()) holderReleaseSoon();
   }
   // The site's router changes the address without a page load.
   ['pushState', 'replaceState'].forEach(function(k){

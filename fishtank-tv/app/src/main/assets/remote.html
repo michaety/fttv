@@ -248,7 +248,7 @@
   function cameraCard(c){
     var b = el('button', 'card cam'), t = el('div', 'thumb', c.thumb ? '' : c.name);
     img(t, c.thumb, true);
-    t.appendChild(el('div', 'live' + (c.online ? '' : ' off'), c.online ? '● LIVE' : 'Offline'));
+    t.appendChild(el('div', 'live' + (c.online ? '' : ' off'), c.online ? (c.replay ? '● REPLAY' : '● LIVE') : 'Offline'));
     b.appendChild(t);
     b.appendChild(el('div', 'title', c.name));
     b.onclick = function(){ camera(c); };
@@ -405,6 +405,8 @@
       if (fishtank) {
         var anyOnline = (d.cameras || []).some(function(c){ return c.online; });
         fill($('#cameras'), anyOnline ? d.cameras : [], cameraCard, 'No cameras are live right now.');
+        // (off-season the cameras are the site's replay of a past season)
+        $('#cameras h2').textContent = d.replay ? 'Replay: ' + d.replay : 'Live';
       }
       showRecent(d.recent);
       if (!fishtank) spotlight(d.spotlight);

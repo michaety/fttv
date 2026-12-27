@@ -543,6 +543,13 @@ class PhoneRemote(private val context: Context, private val host: Host) {
             cams.add(JSONObject().put("name", name).put("thumb", thumbs.optString(name))
                 .put("online", status.optString(c.optString("id")) == "online"))
         }
+        // No camera live (off-season): the site's homepage then replays a
+        // past season room by room, as if live. Those rooms instead.
+        var replay = ""
+        if (cams.none { it.optBoolean("online") }) {
+            val (label, rooms) = ftReplay()
+            if (rooms.any { it.optBoolean("online") }) { cams.clear(); cams.addAll(rooms); replay = label }
+        }
         ftCameras = cams.map { it.optString("name") }
         cams.sortBy { if (it.optBoolean("online")) 0 else 1 }
 
@@ -551,7 +558,33 @@ class PhoneRemote(private val context: Context, private val host: Host) {
         ftCollections().forEach { c ->
             sections.put(JSONObject().put("title", c.label).put("items", JSONArray(c.shown.map { ftItem(it, c.label) })))
         }
-        return JSONObject().put("cameras", JSONArray(cams)).put("sections", sections)
+        return JSONObject().put("cameras", JSONArray(cams)).put("replay", replay).put("sections", sections)
+    }
+
+    /**
+     * fishtank's replay of a past season (GET /archives/live): what it's
+     * showing ("Season 2, day 10") and its rooms. A room is named as its
+     * tile on the homepage is, the slug in title case ("the-bunk": "The
+     * Bunk"); it's on while it has a recording for this hour; its picture
+     * is the frame for now (one every 5s, numbered from the hour's start).
+     */
+    private fun ftReplay(): Pair<String, List<JSONObject>> {
+        val d = ftApi("/archives/live") ?: return "" to emptyList()
+        val list = d.optJSONArray("cameras") ?: return "" to emptyList()
+        var season = ""
+        val rooms = (0 until list.length()).mapNotNull { list.optJSONObject(it) }.map { c ->
+            val video = c.optJSONObject("video")
+            if (video != null && season.isEmpty()) {
+                season = Regex("^s(\\d+)_").find(video.optString("fileName"))?.groupValues?.get(1)?.toIntOrNull()?.let { "Season $it" }.orEmpty()
+            }
+            val name = c.optString("room").split('-').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+            val base = c.optString("thumbnailBaseUrl")
+            val thumb = if (video != null && base.startsWith("https://")) base + (c.optDouble("offsetSeconds", 0.0) / 5).toInt().coerceAtLeast(0) + ".jpg" else ""
+            JSONObject().put("name", name).put("thumb", thumb).put("online", video != null).put("replay", true)
+        }
+        val day = d.optInt("dayNumber", 0)
+        val label = listOf(season, if (day > 0) "day $day" else "").filter { it.isNotEmpty() }.joinToString(", ")
+        return label.ifEmpty { "Replay" } to rooms
     }
 
     /** A fishtank collection: as the page lists it, and in watching order. */
